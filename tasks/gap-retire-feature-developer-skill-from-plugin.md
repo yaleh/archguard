@@ -1,7 +1,7 @@
 ---
 id: gap-retire-feature-developer-skill-from-plugin
 title: 插件彻底退役 feature-developer（proposal/plan）技能：不再分发、删除 canonical 拷贝、同步测试与描述
-status: ready
+status: done
 labels:
   - gap
   - plugin
