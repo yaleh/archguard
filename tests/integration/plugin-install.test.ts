@@ -33,7 +33,15 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -190,15 +198,31 @@ afterAll(() => {
 });
 
 describe('plugin tarball contents', () => {
-  it('installs the plugin manifests, MCP config, launcher, and skills', () => {
+  it('installs the plugin manifests, MCP config, launcher, and the two shipped skills', () => {
     const pkgDir = pluginPkgDir();
     expect(existsSync(path.join(pkgDir, '.claude-plugin', 'plugin.json'))).toBe(true);
     expect(existsSync(path.join(pkgDir, '.mcp.json'))).toBe(true);
     expect(existsSync(path.join(pkgDir, 'mcp-launcher.mjs'))).toBe(true);
-    expect(existsSync(path.join(pkgDir, 'skills', 'feature-developer', 'SKILL.md'))).toBe(true);
-    expect(existsSync(path.join(pkgDir, 'skills', 'project-semantics-discovery', 'SKILL.md'))).toBe(
-      true
-    );
+    for (const skill of ['project-semantics-discovery', 'arch-layer-review']) {
+      expect(
+        existsSync(path.join(pkgDir, 'skills', skill, 'SKILL.md')),
+        `skills/${skill}/SKILL.md must ship in the plugin tarball`
+      ).toBe(true);
+    }
+    // The retired proposal/plan skill must not ship any more.
+    expect(existsSync(path.join(pkgDir, 'skills', 'feature-developer'))).toBe(false);
+    expect(readdirSync(path.join(pkgDir, 'skills')).sort()).toEqual([
+      'arch-layer-review',
+      'project-semantics-discovery',
+    ]);
+    // Negative control: the two surviving skills are registered as plugin commands.
+    const manifest = JSON.parse(
+      readFileSync(path.join(pkgDir, '.claude-plugin', 'plugin.json'), 'utf8')
+    ) as { commands?: string[] };
+    expect(manifest.commands).toEqual([
+      './skills/project-semantics-discovery/SKILL.md',
+      './skills/arch-layer-review/SKILL.md',
+    ]);
   });
 
   it('does not vendor dist/ or node_modules/ inside the plugin package', () => {

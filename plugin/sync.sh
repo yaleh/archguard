@@ -16,7 +16,7 @@ PLUGIN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$PLUGIN_DIR/.." && pwd)"
 
 echo "=== Syncing skills ==="
-for skill in feature-developer project-semantics-discovery; do
+for skill in project-semantics-discovery arch-layer-review; do
   rm -rf "$PLUGIN_DIR/skills/$skill"
   cp -r "$REPO_ROOT/.agents/skills/$skill" "$PLUGIN_DIR/skills/$skill"
   echo "  skills/$skill synced"
