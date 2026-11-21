@@ -1,7 +1,7 @@
 ---
 id: gap-archguard-docs-proposal-plan-retirement
 title: ArchGuard 文档切到 quay：退役 proposal/plan 现行描述并留下历史说明
-status: todo
+status: ready
 labels:
   - gap
   - docs
