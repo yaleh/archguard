@@ -53,7 +53,7 @@ claude plugin install archguard@archguard
 Restart Claude Code afterwards so the plugin loads. The plugin bundles the
 `archguard` MCP server (launched via `plugin/mcp-launcher.mjs`, which resolves
 the ArchGuard CLI entry from the plugin's own npm dependency tree) plus the
-`feature-developer` and `project-semantics-discovery` skills.
+`project-semantics-discovery` and `arch-layer-review` skills.
 
 Alternatively, register the MCP server directly without the plugin (project
 scope, requires a global `archguard` install):

@@ -14,7 +14,7 @@
         "package": "@yalehwang/archguard-claude-plugin",
         "version": "0.1.45"
       },
-      "description": "ArchGuard: automated multi-language architecture documentation and analysis. Bundles the archguard MCP server and the feature-developer / project-semantics-discovery / arch-layer-review skills.",
+      "description": "ArchGuard: automated multi-language architecture documentation and analysis. Bundles the archguard MCP server and the project-semantics-discovery / arch-layer-review skills.",
       "license": "MIT",
       "homepage": "https://github.com/yaleh/archguard#readme",
       "category": "productivity",

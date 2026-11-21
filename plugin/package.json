@@ -1,7 +1,7 @@
 {
   "name": "@yalehwang/archguard-claude-plugin",
   "version": "0.1.45",
-  "description": "ArchGuard Claude Code plugin: architecture analysis MCP server plus feature-developer, project-semantics-discovery, and arch-layer-review skills. npm-source marketplace package; depends on the exact matching @yalehwang/archguard runtime.",
+  "description": "ArchGuard Claude Code plugin: architecture analysis MCP server plus project-semantics-discovery and arch-layer-review skills. npm-source marketplace package; depends on the exact matching @yalehwang/archguard runtime.",
   "type": "module",
   "files": [
     ".claude-plugin/",

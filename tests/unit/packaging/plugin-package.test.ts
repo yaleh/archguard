@@ -10,7 +10,15 @@
  * tests/integration/plugin-install.test.ts for the end-to-end flow).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -128,16 +136,56 @@ describe('marketplace (repo-root .claude-plugin/marketplace.json)', () => {
       version: coreVersion,
     });
   });
+
+  it('does not advertise the retired feature-developer skill', () => {
+    const marketplace = readJson(path.join(repoRoot, '.claude-plugin', 'marketplace.json')) as {
+      plugins?: Array<{ name?: string; description?: string }>;
+    };
+    const entry = marketplace.plugins?.find((p) => p.name === 'archguard');
+    expect(entry?.description ?? '').not.toContain('feature-developer');
+    const pluginPkg = readJson(path.join(pluginDir, 'package.json')) as { description?: string };
+    expect(pluginPkg.description ?? '').not.toContain('feature-developer');
+  });
 });
 
 describe('plugin skills', () => {
-  it('bundles the feature-developer, project-semantics-discovery, and arch-layer-review skills', () => {
-    for (const skill of ['feature-developer', 'project-semantics-discovery', 'arch-layer-review']) {
+  // The proposal -> plan -> review-marker lifecycle of `feature-developer` was retired: design
+  // specs live in the quay task store (tasks/ + gateable AC/DoD), not in docs/proposals/ and
+  // docs/plans/. Only the two architecture-analysis skills ship with the plugin.
+  const PACKAGED_SKILLS = ['project-semantics-discovery', 'arch-layer-review'];
+
+  it('bundles exactly the project-semantics-discovery and arch-layer-review skills', () => {
+    for (const skill of PACKAGED_SKILLS) {
       expect(
         existsSync(path.join(pluginDir, 'skills', skill, 'SKILL.md')),
         `skills/${skill}/SKILL.md missing`
       ).toBe(true);
     }
+    expect(
+      readdirSync(path.join(pluginDir, 'skills')).sort(),
+      'plugin/skills must contain exactly the two shipped skills'
+    ).toEqual([...PACKAGED_SKILLS].sort());
+  });
+
+  it('no longer ships the retired feature-developer skill', () => {
+    expect(existsSync(path.join(pluginDir, 'skills', 'feature-developer'))).toBe(false);
+    // The canonical copy under .agents/skills is the source sync.sh copies from.
+    expect(existsSync(path.join(repoRoot, '.agents', 'skills', 'feature-developer'))).toBe(false);
+  });
+
+  it('registers exactly the two shipped skills as plugin commands', () => {
+    const manifest = readJson(path.join(pluginDir, '.claude-plugin', 'plugin.json')) as {
+      commands?: string[];
+      description?: string;
+    };
+    expect(manifest.commands).toEqual(PACKAGED_SKILLS.map((skill) => `./skills/${skill}/SKILL.md`));
+    expect(manifest.description ?? '').not.toContain('feature-developer');
+  });
+
+  it('sync.sh syncs exactly the two canonical skills', () => {
+    const sync = readFileSync(path.join(pluginDir, 'sync.sh'), 'utf8');
+    expect(sync).toMatch(/for skill in project-semantics-discovery arch-layer-review; do/);
+    expect(sync).not.toContain('feature-developer');
   });
 });
 

@@ -1,7 +1,7 @@
 {
 	"name": "archguard",
 	"version": "0.1.45",
-	"description": "ArchGuard: automated multi-language architecture documentation and analysis. Bundles the archguard MCP server (summary, dependency, cycle-detection, test-quality, and git-history query tools) plus the feature-developer, project-semantics-discovery, and arch-layer-review skills.",
+	"description": "ArchGuard: automated multi-language architecture documentation and analysis. Bundles the archguard MCP server (summary, dependency, cycle-detection, test-quality, and git-history query tools) plus the project-semantics-discovery and arch-layer-review skills.",
 	"author": {
 		"name": "yalehwang",
 		"url": "https://github.com/yaleh"
@@ -10,7 +10,6 @@
 	"homepage": "https://github.com/yaleh/archguard#readme",
 	"repository": "https://github.com/yaleh/archguard",
 	"commands": [
-		"./skills/feature-developer/SKILL.md",
 		"./skills/project-semantics-discovery/SKILL.md",
 		"./skills/arch-layer-review/SKILL.md"
 	]
