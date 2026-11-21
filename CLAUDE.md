@@ -329,38 +329,36 @@ progress.succeed('Done');
 
 ## Autonomous Task Queue
 
-Tasks are created by skills and executed autonomously by the L0 worker:
+This repository runs on **quay**. The task store is the single source of truth:
+tasks live in `tasks/`, the loop configuration in `.quay/config.yml`, and the
+board status (`todo` / `ready` / `done` / `needs-human`) is what decides whether
+work is queued, running, or complete. There is no separate proposal/plan
+document workflow — see `docs/dev-guide/proposal-plan-retirement.md` for the
+retired mechanism and why it went away.
 
 ```bash
-/backlog-setup                          # one-time: initialize Kanban columns
-/feature-to-backlog <feature>           # dev task: TDD plan + proposal/plan docs
-/task-to-backlog <topic>                # non-dev task: analysis, docs, research
-backlog task edit TASK-N --status Ready # approve and queue
-/loop-backlog                           # start worker (self-schedules until session ends)
+/quay:init                                  # one-time: write .quay/config.yml, tasks/ and profiles
+/quay-file-task <title hint>                # file a new task (proposal/plan/finding shape) into tasks/
+quay task list                              # read the board
+quay task view <task-id>                    # read one task (Status / AC / DoD / Touches)
+quay task edit <task-id> --status Ready     # approve and queue
+/quay:drivers                               # start promotion + worker drivers (and the web UI)
 ```
 
-See `docs/dev-guide/backlog-workflow.md` for the full guide (columns, failure
-handling, worktree layout, configuration).
+Task lifecycle: the **promotion driver** mechanically advances `todo → ready`
+for eligible tasks; the **worker driver** claims a `ready` task, implements it in
+an isolated git worktree, and the mechanical fan-in (merge develop → delta →
+type-check → scoped gate → full suite → ff) flips `done` only when every
+AC/DoD has passing evidence. Never tick AC checkboxes by hand — record them
+through the provider ABI (`task_check` / `task_write`).
 
-### L0 Config (optional)
-
-Add to `CLAUDE.md` to override auto-detected defaults:
-
-```markdown
-## L0 Config
-
-test-cmd: npm test -- --run     # per-phase test runner
-test-all: npm test              # full suite
-worktree-symlinks: node_modules # dirs to symlink into worktree
-doc-path: docs                  # root for proposals/ and plans/
-```
-
-Without this section, skills auto-detect from `package.json` / `go.mod` /
-`Cargo.toml` / `pyproject.toml`.
+See `docs/dev-guide/proposal-plan-retirement.md` and the quay skills
+(`/quay:init`, `/quay:execute`, `/quay:loop-driver`) for the full workflow.
 
 ## Documentation
 
 - `docs/dev-guide/architecture.md` - System architecture
 - `docs/dev-guide/specs.md` - Requirements and specifications
-- `docs/dev-guide/backlog-workflow.md` - Autonomous task queue guide
+- `docs/dev-guide/proposal-plan-retirement.md` - Why proposal/plan was retired; quay is the live workflow
+- `docs/dev-guide/backlog-workflow.md` - Legacy backlog workflow (frozen, historical only)
 - `docs/user-guide/migration-v2.0.md` - Migration guide from PlantUML to Mermaid

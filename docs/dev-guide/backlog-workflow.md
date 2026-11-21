@@ -1,3 +1,11 @@
+> **⚠️ LEGACY / 已退役 — 不是现行工作流。**
+> 本文描述的 backlog（`/backlog-setup`、`/feature-to-backlog`、`/loop-backlog`）与
+> `docs/proposals/` → `docs/plans/` 产物链已退役。ArchGuard 现在跑在 **quay** 上：
+> 任务在 `tasks/`、配置在 `.quay/config.yml`，入口是 `/quay:init`、`/quay-file-task`、
+> `quay task …`、`/quay:drivers`（详见 `CLAUDE.md` 的 "Autonomous Task Queue"）。
+> 退役的原因与 falcon 证据见 [`proposal-plan-retirement.md`](proposal-plan-retirement.md)。
+> 下文仅作历史记录保留，`docs/proposals/` 与 `docs/plans/` 是冻结的历史产物，不再更新。
+
 # Autonomous Task Queue
 
 This project uses a backlog-driven autonomous execution system built on three

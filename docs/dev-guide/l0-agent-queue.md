@@ -1,3 +1,10 @@
+> **⚠️ LEGACY / 已退役 — 不是现行工作流。**
+> 本文描述的 GitHub Issue + `/loop` 队列（以及 `docs/proposals/` → `docs/plans/` 设计文档链）
+> 已退役。现行工作流是 **quay**：任务在 `tasks/`、配置在 `.quay/config.yml`，入口是
+> `/quay:init`、`/quay-file-task`、`quay task …`、`/quay:drivers`。退役原因见
+> [`proposal-plan-retirement.md`](proposal-plan-retirement.md)。下文及文末的设计提案/计划
+> 引用均为**冻结的历史记录**（文件已归档到 `docs/archive/plans/`），不再作为现行设计依据。
+
 # L0 Agent Queue
 
 Autonomous task execution via GitHub Issues + `/loop`.
@@ -137,5 +144,5 @@ PR: <url>
 | `.github/ISSUE_TEMPLATE/l0-task.md` | 手动创建单任务 Issue 的模板 |
 | `scripts/setup-l0-labels.sh` | 创建所有必需 GitHub 标签（幂等） |
 | `docs/implemented/` | 执行完成记录（只追加） |
-| `docs/proposals/proposal-l0-agent-queue.md` | 设计提案 |
-| `docs/plans/plan-121-122-l0-agent-queue.md` | 初始实现计划 |
+| `docs/archive/plans/plan-121-122-l0-agent-queue.md` | 初始实现计划（**冻结历史**，非现行设计依据） |
+| `docs/archive/proposals/proposal-l0-agent-queue.md` | 历史设计提案（**冻结历史**，proposal/plan 机制已退役，见 [`proposal-plan-retirement.md`](proposal-plan-retirement.md)） |
