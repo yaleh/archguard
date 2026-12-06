@@ -19,6 +19,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { loadEngine, computeStaleness, type StalenessInfo } from '@/cli/query/engine-loader.js';
+import { computeScopeFreshness, StaleDefaultScopeError } from '@/cli/query/scope-freshness.js';
 import { ExtensionAccessor } from '@/core/query/extension-accessor.js';
 
 vi.mock('@/cli/query/engine-loader.js', async () => {
@@ -1741,5 +1742,64 @@ describe('createMcpServer — atlas analytics tool registration', () => {
     });
     registerAtlasAnalyticsTools(server, '/workspace');
     expect(tools.has('archguard_detect_god_packages')).toBe(true);
+  });
+});
+
+describe('stale default scope refusal (MCP surface)', () => {
+  const staleScopes: QueryScopeEntry[] = [
+    {
+      key: 'root-stale',
+      label: 'repo (typescript)',
+      language: 'typescript',
+      kind: 'parsed',
+      sources: ['/project'],
+      entityCount: 6151,
+      relationCount: 0,
+      hasAtlasExtension: false,
+      generatedAt: '2026-11-04T08:26:15.486Z',
+    },
+    {
+      key: 'child-fresh',
+      label: 'src (typescript)',
+      language: 'typescript',
+      kind: 'parsed',
+      sources: ['/project/packages/quay/src'],
+      entityCount: 1177,
+      relationCount: 0,
+      hasAtlasExtension: false,
+      generatedAt: '2026-12-05T15:53:23.895Z',
+    },
+  ];
+
+  it('refuses an implicit stale default and names both scopes in the message', async () => {
+    const freshness = computeScopeFreshness(
+      { version: '1.1', generatedAt: '2026-12-05T15:53:32.639Z', scopes: staleScopes },
+      staleScopes[0],
+      false,
+      '/project'
+    );
+    loadEngineMock.mockRejectedValueOnce(new StaleDefaultScopeError(freshness, staleScopes));
+    const server = new McpServer({ name: 'test', version: '1.0.0' });
+    const tools = collectTools(server);
+
+    const result = await tools.get('archguard_summary')({});
+    const text = result.content[0].text as string;
+
+    // The reading is not answered from the older snapshot; the refusal is actionable.
+    expect(text).toContain('Refusing the default scope');
+    expect(text).toContain('root-stale');
+    expect(text).toContain('child-fresh');
+    expect(text).toContain('Pass an explicit scope');
+  });
+
+  it('still answers when the caller names the snapshot explicitly', async () => {
+    const server = new McpServer({ name: 'test', version: '1.0.0' });
+    const tools = collectTools(server);
+
+    const result = await tools.get('archguard_summary')({ scope: 'root-stale' });
+    const parsed = JSON.parse(result.content[0].text);
+
+    expect(parsed.entityCount).toBe(5);
+    expect(loadEngineMock).toHaveBeenCalledWith('/workspace/.archguard', 'root-stale');
   });
 });

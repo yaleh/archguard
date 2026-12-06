@@ -19,6 +19,12 @@ import { QueryEngine } from './query-engine.js';
 import { ExtensionAccessor } from '@/core/query/extension-accessor.js';
 import { RelationQueryService } from '@/core/query/relation-query-service.js';
 import { mergeQueryScopes } from '../processors/query-scope-collector.js';
+import {
+  computeScopeFreshness,
+  projectRootOfArchDir,
+  StaleDefaultScopeError,
+  type ScopeFreshness,
+} from './scope-freshness.js';
 
 /**
  * Synthetic scope alias: every scope in the manifest merged into one view.
@@ -88,13 +94,23 @@ export interface ResolvedScopeInfo {
   scopeKey: string;
   label: string;
   sources: string[];
-  /** ISO-8601 timestamp of the manifest (analysis) that produced this scope. */
+  /**
+   * ISO-8601 timestamp of the resolved scope's OWN analysis.
+   *
+   * Deliberately NOT `manifest.generatedAt`: a partial `analyze` rewrites the manifest-wide
+   * timestamp while leaving the selected scope's snapshot untouched, which made a 30-day-old
+   * snapshot report itself as fresh (quay routine finding
+   * `archguard-default-scope-returns-30d-stale-snapshot`). Falls back to the manifest timestamp
+   * only for scopes written before per-scope `generatedAt` existed.
+   */
   generatedAt: string;
   /**
    * Snapshot-vs-HEAD signal. Absent on older loaders/mocks that predate the
    * check; `loadEngine` always populates it.
    */
   staleness?: StalenessInfo;
+  /** Is this the newest analysis of its own subtree? See `scope-freshness.ts`. */
+  freshness?: ScopeFreshness;
   /**
    * How the scope was chosen. Absent on older loaders/mocks that predate the
    * marker; `loadEngine` always populates it. An `implicit` value means the
@@ -109,9 +125,9 @@ export interface ResolvedScopeInfo {
  * consumers may depend on, and the fields documented in
  * `docs/user-guide/query-scope-contract.md`.
  *
- * `loadEngine` returns a `ResolvedScopeInfo` carrying all three; the contract is
- * the stable subset other packages are meant to read. Freshness is read from
- * `staleness.status` — there is deliberately no boolean `staleScope` field.
+ * `loadEngine` returns a `ResolvedScopeInfo` carrying all three; the contract
+ * is the stable subset other packages are meant to read. Freshness is an
+ * additional diagnostic and is not part of this older contract.
  */
 export interface ScopeResolutionContract {
   /** Resolved scope key (equal to `ResolvedScopeInfo.key`). */
@@ -120,11 +136,7 @@ export interface ScopeResolutionContract {
   generatedAt: string;
   /** Snapshot-vs-HEAD verdict; `loadEngine` always populates it. */
   staleness: StalenessInfo;
-  /**
-   * How the scope was selected (`explicit`, `implicit`, `global`, `merged`).
-   * `implicit` records an auto-selection and never refuses a stale snapshot —
-   * freshness is judged separately from `staleness.status`.
-   */
+  /** How the scope was selected (`explicit`, `implicit`, `global`, `merged`). */
   scopeResolution: ScopeResolution;
 }
 
@@ -266,8 +278,10 @@ function toAvailableScope(scope: QueryScopeEntry): AvailableScope {
 /**
  * Resolve a query scope from the manifest.
  *
- * - No scopeKey: auto-selects the widest parsed scope (most entities).
- *   This is the correct default for both CLI and MCP — "current project".
+ * - No scopeKey: auto-selects the manifest's global scope.
+ *   REFUSED (`StaleDefaultScopeError`) when that default scope is older than a scope nested
+ *   inside it — answering from the older snapshot is exactly the defect this refusal closes.
+ *   Passing the scope explicitly is always honoured: the caller named that snapshot.
  * - scopeKey provided: matches by key or by label (case-insensitive).
  * - Throws descriptive errors when data is missing or scope is not found.
  */
@@ -275,15 +289,39 @@ export async function resolveScope(queryRoot: string, scopeKey?: string): Promis
   return (await resolveScopeWithManifest(queryRoot, scopeKey)).scopeEntry;
 }
 
-async function resolveScopeWithManifest(
-  queryRoot: string,
-  scopeKey?: string
-): Promise<{
+interface ResolvedScope {
   scopeEntry: QueryScopeEntry;
   manifest: QueryManifest;
   merged: boolean;
   resolution: ScopeResolution;
-}> {
+  freshness: ScopeFreshness;
+}
+
+/** Freshness of an explicitly chosen scope — recorded, never refused. */
+function explicitFreshness(
+  manifest: QueryManifest,
+  scopeEntry: QueryScopeEntry,
+  queryRoot: string
+): ScopeFreshness {
+  return computeScopeFreshness(manifest, scopeEntry, true, projectRootOfArchDir(queryRoot));
+}
+
+/** Freshness of a synthetic view — no single snapshot to compare against. */
+function syntheticFreshness(manifest: QueryManifest, scopeKey: string): ScopeFreshness {
+  return {
+    scopeKey,
+    generatedAt: manifest.generatedAt,
+    explicitScope: true,
+    staleScope: null,
+    reason:
+      'Synthetic view re-bases every scope in the manifest; there is no single snapshot to compare.',
+  };
+}
+
+async function resolveScopeWithManifest(
+  queryRoot: string,
+  scopeKey?: string
+): Promise<ResolvedScope> {
   const manifestPath = path.join(queryRoot, 'query', 'manifest.json');
   if (!(await fs.pathExists(manifestPath))) {
     throw new Error('No query data found. Run `archguard analyze` first.');
@@ -307,13 +345,27 @@ async function resolveScopeWithManifest(
         `Global query scope "${manifest.globalScopeKey}" is missing from manifest. Run \`archguard analyze\` to regenerate.`
       );
     }
-    return { scopeEntry: globalScope, manifest, merged: false, resolution: 'global' };
+    return {
+      scopeEntry: globalScope,
+      manifest,
+      merged: false,
+      resolution: 'global',
+      freshness: explicitFreshness(manifest, globalScope, queryRoot),
+    };
   }
 
   // A real scope key always wins over the synthetic alias below.
   if (scopeKey) {
     const exact = manifest.scopes.find((s) => s.key === scopeKey);
-    if (exact) return { scopeEntry: exact, manifest, merged: false, resolution: 'explicit' };
+    if (exact) {
+      return {
+        scopeEntry: exact,
+        manifest,
+        merged: false,
+        resolution: 'explicit',
+        freshness: explicitFreshness(manifest, exact, queryRoot),
+      };
+    }
   }
 
   // Explicit scope: synthetic "merged" alias — one view over every scope.
@@ -328,6 +380,7 @@ async function resolveScopeWithManifest(
       manifest,
       merged: true,
       resolution: 'merged',
+      freshness: syntheticFreshness(manifest, MERGED_SCOPE_KEY),
     };
   }
 
@@ -339,11 +392,28 @@ async function resolveScopeWithManifest(
       const scopeList = manifest.scopes.map((s) => `  ${s.key}  ${s.label}`).join('\n');
       throw new Error(`Scope "${scopeKey}" not found. Available scopes:\n${scopeList}`);
     }
-    return { scopeEntry: found, manifest, merged: false, resolution: 'explicit' };
+    return {
+      scopeEntry: found,
+      manifest,
+      merged: false,
+      resolution: 'explicit',
+      freshness: explicitFreshness(manifest, found, queryRoot),
+    };
   }
 
   if (manifest.scopes.length === 1) {
-    return { scopeEntry: manifest.scopes[0], manifest, merged: false, resolution: 'implicit' };
+    return {
+      scopeEntry: manifest.scopes[0],
+      manifest,
+      merged: false,
+      resolution: 'implicit',
+      freshness: computeScopeFreshness(
+        manifest,
+        manifest.scopes[0],
+        false,
+        projectRootOfArchDir(queryRoot)
+      ),
+    };
   }
 
   if (!manifest.globalScopeKey) {
@@ -359,7 +429,17 @@ async function resolveScopeWithManifest(
     );
   }
 
-  return { scopeEntry: globalScope, manifest, merged: false, resolution: 'implicit' };
+  const freshness = computeScopeFreshness(
+    manifest,
+    globalScope,
+    false,
+    projectRootOfArchDir(queryRoot)
+  );
+  if (freshness.staleScope === true) {
+    throw new StaleDefaultScopeError(freshness, manifest.scopes);
+  }
+
+  return { scopeEntry: globalScope, manifest, merged: false, resolution: 'implicit', freshness };
 }
 
 /** Build the synthetic manifest entry used for `scope=merged`. */
@@ -388,12 +468,12 @@ function buildMergedScopeEntry(manifest: QueryManifest): QueryScopeEntry {
  */
 export async function loadEngine(archDir: string, scopeKey?: string): Promise<QueryContext> {
   const queryRoot = archDir;
-  const { scopeEntry, manifest, merged, resolution } = await resolveScopeWithManifest(
+  const { scopeEntry, manifest, merged, resolution, freshness } = await resolveScopeWithManifest(
     queryRoot,
     scopeKey
   );
 
-  if (merged) return loadMergedEngine(queryRoot, manifest, scopeEntry, resolution);
+  if (merged) return loadMergedEngine(queryRoot, manifest, scopeEntry, resolution, freshness);
 
   const archJsonPath = path.join(queryRoot, 'query', scopeEntry.key, 'arch.json');
   if (!(await fs.pathExists(archJsonPath))) {
@@ -441,14 +521,18 @@ export async function loadEngine(archDir: string, scopeKey?: string): Promise<Qu
   // The .archguard dir lives inside the analyzed project; its parent is the
   // git work tree whose HEAD the snapshot is compared against.
   const projectRoot = path.dirname(archDir);
+  // The selected scope's OWN timestamp — not the manifest-wide one, which a
+  // partial analyze refreshes while leaving this scope's snapshot untouched.
+  const scopeGeneratedAt = scopeEntry.generatedAt ?? manifest.generatedAt;
   const scopeInfo: ResolvedScopeInfo = {
     key: scopeEntry.key,
     scopeKey: scopeEntry.key,
     label: scopeEntry.label,
     sources: scopeEntry.sources,
-    generatedAt: manifest.generatedAt,
-    staleness: computeStaleness(manifest.generatedAt, readGitHead(projectRoot)),
+    generatedAt: scopeGeneratedAt,
+    staleness: computeStaleness(scopeGeneratedAt, readGitHead(projectRoot)),
     scopeResolution: resolution,
+    freshness,
   };
   const availableScopes: AvailableScope[] = manifest.scopes.map(toAvailableScope);
   return {
@@ -471,7 +555,8 @@ async function loadMergedEngine(
   queryRoot: string,
   manifest: QueryManifest,
   syntheticEntry: QueryScopeEntry,
-  resolution: ScopeResolution
+  resolution: ScopeResolution,
+  freshness: ScopeFreshness
 ): Promise<QueryContext> {
   const groups: QuerySourceGroup[] = [];
   for (const entry of manifest.scopes) {
@@ -528,6 +613,7 @@ async function loadMergedEngine(
     generatedAt: manifest.generatedAt,
     staleness: computeStaleness(manifest.generatedAt, readGitHead(projectRoot)),
     scopeResolution: resolution,
+    freshness,
   };
   const availableScopes: AvailableScope[] = [
     ...manifest.scopes.map(toAvailableScope),

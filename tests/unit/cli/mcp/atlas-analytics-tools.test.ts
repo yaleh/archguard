@@ -23,6 +23,7 @@ import {
   registerAtlasAnalyticsTools,
 } from '@/cli/mcp/tools/atlas-analytics-tools.js';
 import { loadEngine } from '@/cli/query/engine-loader.js';
+import { computeScopeFreshness, StaleDefaultScopeError } from '@/cli/query/scope-freshness.js';
 import { ExtensionAccessor } from '@/core/query/extension-accessor.js';
 
 vi.mock('@/cli/query/engine-loader.js', async () => {
@@ -914,5 +915,102 @@ describe('Atlas analytics tools — applicability on non-Atlas scopes', () => {
     const fanout = JSON.parse((await call('archguard_get_package_fanout')).text);
     expect(fanout).not.toHaveProperty('applicable');
     expect(Array.isArray(fanout.packages)).toBe(true);
+  });
+});
+
+// ── Default-scope freshness ───────────────────────────────────────────────────
+//
+// quay routine `architecture-analysis`, finding
+// `archguard-default-scope-returns-30d-stale-snapshot`: the answer used to carry no
+// scopeKey/generatedAt at all, so a 30-day-old default scope was indistinguishable from a fresh
+// one. The loader now refuses a stale implicit default; the tool must turn that refusal into a
+// STRUCTURED payload (evaluated:false / staleScope:true), never into god-package numbers.
+describe('archguard_detect_god_packages — default-scope freshness', () => {
+  const staleScopes: QueryScopeEntry[] = [
+    {
+      key: 'root-stale',
+      label: 'repo (typescript)',
+      language: 'typescript',
+      kind: 'parsed',
+      sources: ['/project'],
+      entityCount: 6151,
+      relationCount: 0,
+      hasAtlasExtension: false,
+      generatedAt: '2026-11-04T08:26:15.486Z',
+    },
+    {
+      key: 'child-fresh',
+      label: 'src (typescript)',
+      language: 'typescript',
+      kind: 'parsed',
+      sources: ['/project/packages/quay/src'],
+      entityCount: 1177,
+      relationCount: 0,
+      hasAtlasExtension: false,
+      generatedAt: '2026-12-05T15:53:23.895Z',
+    },
+  ];
+
+  it('answers with the snapshot it came from (scopeKey/generatedAt/staleScope/evaluated)', async () => {
+    const { engine, archJson } = makeTsGodEngine();
+    loadEngineMock.mockResolvedValueOnce({
+      engine,
+      extensionAccessor: new ExtensionAccessor(archJson),
+      scopeEntry: tsGodScopeEntry,
+      scopeInfo: {
+        key: tsGodScopeEntry.key,
+        label: tsGodScopeEntry.label,
+        sources: tsGodScopeEntry.sources,
+        generatedAt: '2026-12-05T15:53:23.895Z',
+        freshness: {
+          scopeKey: tsGodScopeEntry.key,
+          generatedAt: '2026-12-05T15:53:23.895Z',
+          explicitScope: false,
+          staleScope: false,
+        },
+      },
+    } as unknown as Awaited<ReturnType<typeof loadEngine>>);
+    const server = new McpServer({ name: 'test', version: '1.0.0' });
+    const tools = collectTools(server, '/workspace', registerAtlasAnalyticsTools);
+
+    const result = await tools.get('archguard_detect_god_packages')({});
+    const parsed = JSON.parse(result.content[0].text);
+
+    expect(parsed.evaluated).toBe(true);
+    expect(parsed.scopeKey).toBe(tsGodScopeEntry.key);
+    expect(parsed.generatedAt).toBe('2026-12-05T15:53:23.895Z');
+    expect(parsed.staleScope).toBe(false);
+    expect(Array.isArray(parsed.godPackages)).toBe(true);
+  });
+
+  it('refuses a stale default scope instead of answering from the older snapshot', async () => {
+    const freshness = computeScopeFreshness(
+      { version: '1.1', generatedAt: '2026-12-05T15:53:32.639Z', scopes: staleScopes },
+      staleScopes[0],
+      false,
+      '/project'
+    );
+    loadEngineMock.mockRejectedValueOnce(new StaleDefaultScopeError(freshness, staleScopes));
+    const server = new McpServer({ name: 'test', version: '1.0.0' });
+    const tools = collectTools(server, '/workspace', registerAtlasAnalyticsTools);
+
+    const result = await tools.get('archguard_detect_god_packages')({});
+    const parsed = JSON.parse(result.content[0].text);
+
+    expect(parsed.evaluated).toBe(false);
+    expect(parsed.staleScope).toBe(true);
+    expect(parsed.scopeKey).toBe('root-stale');
+    expect(parsed.generatedAt).toBe('2026-11-04T08:26:15.486Z');
+    expect(parsed.freshestDescendant).toEqual({
+      key: 'child-fresh',
+      generatedAt: '2026-12-05T15:53:23.895Z',
+    });
+    // The stale numbers must NOT be emitted at all — that is the defect being closed.
+    expect(parsed.godPackages).toBeUndefined();
+    // Retry surface: every scope the caller can pass explicitly, newest first.
+    expect(parsed.availableScopes.map((s: { key: string }) => s.key)).toEqual([
+      'child-fresh',
+      'root-stale',
+    ]);
   });
 });

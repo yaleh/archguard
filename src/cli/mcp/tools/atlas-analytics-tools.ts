@@ -10,7 +10,9 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import path from 'path';
-import { loadEngine } from '../../query/engine-loader.js';
+import { loadEngine, type ResolvedScopeInfo } from '../../query/engine-loader.js';
+import { StaleDefaultScopeError, staleScopeRefusalPayload } from '../../query/scope-freshness.js';
+import type { QueryScopeEntry } from '../../query/query-manifest.js';
 import { resolveRoot } from '../mcp-server.js';
 import {
   computePackageFanMetrics,
@@ -71,6 +73,25 @@ function notApplicableResponse(
 }
 
 // ── MCP tool registration ─────────────────────────────────────────────────────
+
+/**
+ * The snapshot a god-packages answer was computed from.
+ *
+ * `staleScope` is a three-state reading (`true` / `false` / `null` = not judgeable), never a
+ * fabricated `false` — a manifest written before per-scope `generatedAt` existed has no basis
+ * for a freshness claim.
+ */
+function freshnessFields(
+  scopeEntry: QueryScopeEntry | undefined,
+  scopeInfo: ResolvedScopeInfo | undefined
+): { scopeKey: string | null; generatedAt: string | null; staleScope: boolean | null } {
+  const freshness = scopeInfo?.freshness;
+  return {
+    scopeKey: freshness?.scopeKey ?? scopeEntry?.key ?? null,
+    generatedAt: freshness?.generatedAt ?? scopeEntry?.generatedAt ?? null,
+    staleScope: freshness?.staleScope ?? null,
+  };
+}
 
 /**
  * Assemble per-package god-package metrics for a non-Atlas TypeScript scope.
@@ -141,7 +162,11 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
       scope: z
         .string()
         .optional()
-        .describe('Query scope key. Omit to use manifest.globalScopeKey.'),
+        .describe(
+          'Query scope key. Omit to use manifest.globalScopeKey — REFUSED when that default is ' +
+            'older than a scope nested inside it (the response then carries ' +
+            'evaluated:false, staleScope:true and the available scopes to pick from).'
+        ),
       minFanIn: z.coerce
         .number()
         .min(0)
@@ -184,6 +209,9 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
 
         return textResponse(JSON.stringify({ packages: enriched }, null, 2));
       } catch (e: unknown) {
+        if (e instanceof StaleDefaultScopeError) {
+          return textResponse(JSON.stringify(staleScopeRefusalPayload(e), null, 2));
+        }
         const msg = errorMessage(e);
         return textResponse(`Error: ${msg}`);
       }
@@ -204,7 +232,11 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
       scope: z
         .string()
         .optional()
-        .describe('Query scope key. Omit to use manifest.globalScopeKey.'),
+        .describe(
+          'Query scope key. Omit to use manifest.globalScopeKey — REFUSED when that default is ' +
+            'older than a scope nested inside it (the response then carries ' +
+            'evaluated:false, staleScope:true and the available scopes to pick from).'
+        ),
       minFanOut: z.coerce
         .number()
         .min(0)
@@ -247,6 +279,9 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
 
         return textResponse(JSON.stringify({ packages: enriched }, null, 2));
       } catch (e: unknown) {
+        if (e instanceof StaleDefaultScopeError) {
+          return textResponse(JSON.stringify(staleScopeRefusalPayload(e), null, 2));
+        }
         const msg = errorMessage(e);
         return textResponse(`Error: ${msg}`);
       }
@@ -272,7 +307,11 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
       scope: z
         .string()
         .optional()
-        .describe('Query scope key. Omit to use manifest.globalScopeKey.'),
+        .describe(
+          'Query scope key. Omit to use manifest.globalScopeKey — REFUSED when that default is ' +
+            'older than a scope nested inside it (the response then carries ' +
+            'evaluated:false, staleScope:true and the available scopes to pick from).'
+        ),
       minFanIn: z.coerce
         .number()
         .min(0)
@@ -327,7 +366,14 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
       try {
         const root = resolveRoot(projectRoot, defaultRoot);
         const archDir = path.join(root, '.archguard');
-        const { engine, extensionAccessor, scopeEntry } = await loadEngine(archDir, scope);
+        const { engine, extensionAccessor, scopeEntry, scopeInfo } = await loadEngine(
+          archDir,
+          scope
+        );
+        // Every answer names the snapshot it came from. Without these three fields a caller
+        // cannot tell a 30-day-old default scope from a fresh one (quay routine finding
+        // archguard-default-scope-returns-30d-stale-snapshot).
+        const snapshot = freshnessFields(scopeEntry, scopeInfo);
 
         if (!extensionAccessor.hasAtlasExtension()) {
           if (!isTypeScriptScope(scopeEntry?.language)) {
@@ -344,7 +390,9 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
             buildTypeScriptGodPackageMetrics(engine, extensionAccessor),
             thresholds
           );
-          return textResponse(JSON.stringify({ applicable: true, godPackages }, null, 2));
+          return textResponse(
+            JSON.stringify({ applicable: true, evaluated: true, ...snapshot, godPackages }, null, 2)
+          );
         }
 
         const graph = extensionAccessor.getAtlasLayer('package');
@@ -376,8 +424,13 @@ export function registerAtlasAnalyticsTools(server: McpServer, defaultRoot: stri
           })
           .filter((node) => node.reasons.length > 0);
 
-        return textResponse(JSON.stringify({ godPackages }, null, 2));
+        return textResponse(JSON.stringify({ evaluated: true, ...snapshot, godPackages }, null, 2));
       } catch (e: unknown) {
+        // A stale default scope is REFUSED, not answered from the older snapshot — and it is
+        // reported structurally, not as an `Error:` string (硬规则 3b).
+        if (e instanceof StaleDefaultScopeError) {
+          return textResponse(JSON.stringify(staleScopeRefusalPayload(e), null, 2));
+        }
         const msg = errorMessage(e);
         return textResponse(`Error: ${msg}`);
       }

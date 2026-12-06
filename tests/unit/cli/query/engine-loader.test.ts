@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import os from 'os';
 import { fileURLToPath } from 'node:url';
 import { resolveScope, loadEngine, readManifest } from '@/cli/query/engine-loader.js';
+import { computeScopeFreshness, StaleDefaultScopeError } from '@/cli/query/scope-freshness.js';
 import { buildArchIndex } from '@/cli/query/arch-index-builder.js';
 import type { QueryManifest, QueryScopeEntry } from '@/cli/query/query-manifest.js';
 import type { ArchJSON } from '@/types/index.js';
@@ -581,5 +582,124 @@ describe('query scope resolution contract', () => {
     expect(comparison.ok).toBe(false);
     expect(comparison.undocumented).toEqual(['staleScope']);
     expect(comparison.missingFromDoc).toEqual(['staleness', 'scopeResolution']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Default-scope freshness regression
+// ---------------------------------------------------------------------------
+
+const STALE_GLOBAL: QueryScopeEntry = {
+  key: 'root-stale',
+  label: 'repo (typescript)',
+  kind: 'parsed',
+  sources: ['./repo'],
+  language: 'typescript',
+  entityCount: 6151,
+  relationCount: 0,
+  hasAtlasExtension: false,
+  generatedAt: '2026-11-04T08:26:15.486Z',
+};
+
+const FRESH_CHILD: QueryScopeEntry = {
+  ...STALE_GLOBAL,
+  key: 'child-fresh',
+  label: 'src (typescript)',
+  sources: ['./repo/packages/quay/src'],
+  entityCount: 1177,
+  generatedAt: '2026-12-05T15:53:23.895Z',
+};
+
+describe('default scope freshness', () => {
+  it('refuses an implicit default scope that predates a scope nested inside it', async () => {
+    await writeManifest([STALE_GLOBAL, FRESH_CHILD]);
+
+    const error = await resolveScope(tmpDir).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(StaleDefaultScopeError);
+    expect((error as StaleDefaultScopeError).freshness.staleScope).toBe(true);
+    expect((error as StaleDefaultScopeError).freshness.freshestDescendant).toEqual({
+      key: 'child-fresh',
+      generatedAt: '2026-12-05T15:53:23.895Z',
+    });
+    // The refusal names the scopes a caller can retry with — not just "pass scope".
+    expect((error as Error).message).toContain('root-stale');
+    expect((error as Error).message).toContain('child-fresh');
+  });
+
+  it('loadEngine() refuses the same implicit default (the defect was an MCP reading)', async () => {
+    await writeManifest([STALE_GLOBAL, FRESH_CHILD]);
+    await expect(loadEngine(tmpDir)).rejects.toBeInstanceOf(StaleDefaultScopeError);
+  });
+
+  it('answers an EXPLICIT stale scope and marks it stale in scopeInfo', async () => {
+    await writeManifest([STALE_GLOBAL, FRESH_CHILD]);
+    await writeScopeArchJson('root-stale', makeArchJson());
+
+    const ctx = await loadEngine(tmpDir, 'root-stale');
+
+    expect(ctx.scopeInfo.key).toBe('root-stale');
+    expect(ctx.scopeInfo.generatedAt).toBe('2026-11-04T08:26:15.486Z');
+    expect(ctx.scopeInfo.freshness).toMatchObject({
+      scopeKey: 'root-stale',
+      generatedAt: '2026-11-04T08:26:15.486Z',
+      explicitScope: true,
+      staleScope: true,
+    });
+  });
+
+  it('answers a default scope that is as new as (or newer than) every nested scope', async () => {
+    await writeManifest([
+      { ...STALE_GLOBAL, key: 'root-fresh', generatedAt: '2026-12-05T15:53:32.639Z' },
+      FRESH_CHILD,
+    ]);
+    await writeScopeArchJson('root-fresh', makeArchJson());
+
+    const loaded = await loadEngine(tmpDir);
+
+    expect(loaded.scopeInfo.freshness).toMatchObject({ scopeKey: 'root-fresh', staleScope: false });
+  });
+
+  it('only counts nested scopes: a fresher DISJOINT scope does not make the default stale', async () => {
+    const freshElsewhere: QueryScopeEntry = {
+      ...FRESH_CHILD,
+      key: 'elsewhere-fresh',
+      label: 'other (typescript)',
+      sources: ['./elsewhere'],
+    };
+    await writeManifest([STALE_GLOBAL, freshElsewhere]);
+    await writeScopeArchJson('root-stale', makeArchJson());
+
+    const ctx = await loadEngine(tmpDir);
+
+    expect(ctx.scopeInfo.key).toBe('root-stale');
+    expect(ctx.scopeInfo.freshness?.staleScope).toBe(false);
+  });
+
+  it('reports NOT-EVALUATED (null), not "fresh", when a timestamp is missing', () => {
+    const undated: QueryScopeEntry = { ...STALE_GLOBAL, generatedAt: undefined };
+    const freshness = computeScopeFreshness(
+      { version: '1.1', generatedAt: '2026-12-05T00:00:00.000Z', scopes: [undated, FRESH_CHILD] },
+      undated,
+      false,
+      '/tmp'
+    );
+
+    expect(freshness.staleScope).toBeNull();
+    expect(freshness.reason).toContain('no parseable generatedAt');
+  });
+
+  it('a manifest with no nested scopes is never stale', async () => {
+    await writeManifest([
+      FRESH_CHILD,
+      { ...STALE_GLOBAL, key: 'other-root', sources: ['./other'] },
+    ]);
+    await writeScopeArchJson(FRESH_CHILD.key, makeArchJson());
+
+    const ctx = await loadEngine(tmpDir);
+
+    expect(ctx.scopeInfo.key).toBe(FRESH_CHILD.key);
+    expect(ctx.scopeInfo.freshness?.staleScope).toBe(false);
+    expect(ctx.scopeInfo.freshness?.freshestDescendant).toBeUndefined();
   });
 });
