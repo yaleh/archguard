@@ -2,7 +2,7 @@
 id: gap-agy-release-carriers
 title: agy npm 包发布链：8 版本载体 + 2 core pin + publish + 从 tarball 安装并读 agy 原文 + 排除
   node_modules
-status: ready
+status: done
 labels:
   - gap
   - agy
