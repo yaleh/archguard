@@ -1,7 +1,7 @@
 ---
 id: gap-agy-live-probes
 title: agy 真机探针：skill 发现/展开正控 + MCP 配置位置、spawn cwd 与 JSON-RPC 握手（三值，argv 记录）
-status: ready
+status: done
 labels:
   - gap
   - agy
