@@ -2,7 +2,7 @@
 id: gap-scope-resolution-contract-dts
 title: query scope 解析结果对外契约：scopeKey/generatedAt/staleness 从 dist/index.d.ts
   导出，并加「文档字段必须存在于类型」的测试
-status: ready
+status: needs-human
 labels:
   - gap
   - cli
@@ -58,3 +58,14 @@ extra:
 - 未落地原因：step=suite: suite red
 - run_id：wk-prod-anchor
 - session_id：a0ff0618-bf18-4bc8-9cb1-fc3d3173009e
+
+## Needs-Human
+
+**执行 2026-12-07T17:19:18.104Z — 停派终止（失败无法归因，⛔ 不再重派）**
+
+- 阻碍原因：exited-not-landed 失败无法归因（基建/契约疑似，非实现缺陷）——停止重派，⛔ 不再拿新会话撞同一堵墙：suite red could not be attributed to any failing test file in 2 consecutive rounds (bounded to at most one retry) — infra/contract suspected, not an implementable defect (parser extracted 0 of 0 failing lines and attributed none to a file); stopping instead of spending another worker session
+- 失败步/判词：step=suite: suite red
+- run_id：wk-prod-anchor
+- session_id：2d623214-38ec-4a70-b2f5-1642552712fd
+- suite 日志：/data/home/yale/work/archguard/.quay/fan-in-suite-gap-scope-resolution-contract-dts~wk-prod-anchor~1796663772960-521790.log
+- fan-in 日志：/data/home/yale/work/archguard/.quay/fan-in-gap-scope-resolution-contract-dts-wk-prod-anchor.log
