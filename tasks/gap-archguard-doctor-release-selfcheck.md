@@ -1,7 +1,7 @@
 ---
 id: gap-archguard-doctor-release-selfcheck
 title: archguard doctor --json：版本 + 构建 + 关键符号存在性，并接入 release 前置自检
-status: ready
+status: needs-human
 labels:
   - gap
   - cli
@@ -75,3 +75,14 @@ extra:
 - 未落地原因：step=suite: suite red
 - run_id：wk-prod-anchor
 - session_id：1ddfa43d-163f-49fd-b76b-7fe564957ecb
+
+## Needs-Human
+
+**执行 2026-12-07T17:17:33.116Z — 停派终止（失败无法归因，⛔ 不再重派）**
+
+- 阻碍原因：exited-not-landed 失败无法归因（基建/契约疑似，非实现缺陷）——停止重派，⛔ 不再拿新会话撞同一堵墙：suite red could not be attributed to any failing test file in 2 consecutive rounds (bounded to at most one retry) — infra/contract suspected, not an implementable defect (parser extracted 0 of 0 failing lines and attributed none to a file); stopping instead of spending another worker session
+- 失败步/判词：step=suite: suite red
+- run_id：wk-prod-anchor
+- session_id：115b198c-3ac8-4a0c-ba43-c2939252c255
+- suite 日志：/data/home/yale/work/archguard/.quay/fan-in-suite-gap-archguard-doctor-release-selfcheck~wk-prod-anchor~1796663682342-10955c.log
+- fan-in 日志：/data/home/yale/work/archguard/.quay/fan-in-gap-archguard-doctor-release-selfcheck-wk-prod-anchor.log
