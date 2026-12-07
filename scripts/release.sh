@@ -28,9 +28,10 @@
 #      (new version, new tag), never (new version, no tag).
 #
 # Order of operations (one non-interactive call, no build/test in between):
-#   CHANGELOG placeholder -> set X.Y.Z in package.json -> derive VERSION + the six carriers
-#   -> derive the plugin exact-core pin (seventh carrier) -> check-version-carriers.sh must pass
-#   -> build `release: X.Y.Z` commit -> create tag vX.Y.Z -> advance the worktree -> self-verify.
+#   CHANGELOG placeholder -> set X.Y.Z in package.json -> derive VERSION + the eight `.version`
+#   carriers -> derive the plugin exact-core pins (Claude + agy) -> check-version-carriers.sh must
+#   pass -> build `release: X.Y.Z` commit -> create tag vX.Y.Z -> advance the worktree
+#   -> self-verify.
 # On self-verify failure the tag is deleted and the branch is left at the pre-release commit.
 #
 # The main checkout is fast-forwarded to the release commit only AFTER the release is complete
@@ -116,6 +117,8 @@ FILES=(
   .claude-plugin/marketplace.json
   plugin/package.json
   plugin/.claude-plugin/plugin.json
+  plugin/agy/package.json
+  plugin/agy/plugin.json
 )
 
 SCRATCH="$(mktemp -d)"

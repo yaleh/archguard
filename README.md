@@ -240,6 +240,25 @@ agy plugin install <the resulting .tgz>
 agy plugin list   # verify: archguard (2 skills, 1 MCP server)
 ```
 
+#### Releasing the agy package
+
+`plugin/agy` is the npm package `@yalehwang/archguard-agy-plugin`. It is part of the same
+release as the core and the Claude plugin:
+
+- its `package.json` and `plugin.json` versions are two of the eight `.version` carriers,
+  and its exact `@yalehwang/archguard` dependency is the second exact-core pin — both are
+  derived from the root `VERSION` by `scripts/sync-version-carriers.mjs` /
+  `scripts/sync-plugin-core-pin.mjs` and checked by `scripts/check-version-carriers.sh`;
+- `.github/workflows/publish.yml` publishes it **after** the core and the Claude plugin
+  (`npm publish --provenance --access public`);
+- `scripts/verify-release-install.sh <version>` installs all three published packages.
+  For agy it runs `npm pack`, unpacks the tarball, installs it into a throwaway `HOME`,
+  and reads the skill / MCP-server counts from `agy plugin list` itself. The tarball —
+  never the checkout — is the install input, because `agy plugin install <dir>` copies the
+  directory verbatim (including a `node_modules/` tree if one exists). Use
+  `--dry-run` to print the three-package plan and the tarball payload self-check without
+  touching the registry.
+
 agy caps a loaded skill body at 24000 bytes (above that it truncates and warns), so
 the package pins the limit. Its MCP registration must be **user-level**: a
 plugin-level `mcp_config.json` validates, but the server spawns with cwd set to the

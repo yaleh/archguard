@@ -1,13 +1,20 @@
 name: Publish
 
-# Publish core + plugin to npmjs via OIDC Trusted Publishing — no stored token;
-# a short-lived per-run credential is exchanged from this workflow's OIDC identity.
+# Publish core + the Claude plugin + the agy plugin to npmjs via OIDC Trusted
+# Publishing — no stored token; a short-lived per-run credential is exchanged
+# from this workflow's OIDC identity.
 #
 # Deliberately a SEPARATE workflow from release.yml (verify → advance-master,
 # GOAL-001 / AC-001): publishing is a downstream release action, not a validation
 # gate, so it must not become a job that advance-master's `needs` has to cover.
 # Its own gate is the core package's prepublishOnly (check-version-has-tag.sh →
 # clean → build → test), identical to the previous local `npm publish` flow.
+#
+# Ordering is part of the contract: the core is published first (both plugin
+# packages depend on it by an exact version), then the Claude plugin, then the
+# agy plugin. tests/unit/scripts/release-workflow.test.ts parses this file and
+# asserts the step order and the `npm publish --provenance --access public`
+# command in each step.
 #
 # npmjs Trusted Publisher config (one per package) must name THIS workflow file
 # (`publish.yml`), repo `yaleh/archguard`, and select "Allow `npm publish`".
@@ -22,7 +29,7 @@ permissions:
 
 jobs:
   publish:
-    name: Publish core + plugin to npm
+    name: Publish core + Claude plugin + agy plugin to npm
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -49,3 +56,8 @@ jobs:
 
       - name: Publish plugin (@yalehwang/archguard-claude-plugin)
         run: cd plugin && npm publish --provenance --access public
+
+      - name: Publish agy plugin (@yalehwang/archguard-agy-plugin)
+        # npm-form agy package (plugin/agy): plugin.json + mcp_config.json + skills/,
+        # with package.json's `files` whitelist keeping node_modules out of the tarball.
+        run: cd plugin/agy && npm publish --provenance --access public
