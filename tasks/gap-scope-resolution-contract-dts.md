@@ -2,7 +2,7 @@
 id: gap-scope-resolution-contract-dts
 title: query scope 解析结果对外契约：scopeKey/generatedAt/staleness 从 dist/index.d.ts
   导出，并加「文档字段必须存在于类型」的测试
-status: todo
+status: ready
 labels:
   - gap
   - cli
