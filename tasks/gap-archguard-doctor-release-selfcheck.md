@@ -32,15 +32,19 @@ extra:
 
 ## AC
 
-- [ ] `src/cli/index.ts` 注册 `doctor` 子命令；`npm run build` 后 `node dist/cli/index.js doctor --json` exit 0，stdout 是可解析 JSON，含 `version`、`build`、`symbols` 三个键
-- [ ] `tests/unit/cli/commands/doctor.test.ts` 新增用例：用临时 dist 夹具（含全部关键符号）⇒ exit 0；删掉 `StalenessStatus` 一处声明后 ⇒ exit 1、JSON `symbols` 中该项 `present:false`、输出含 `doctor=missing-symbols`
-- [ ] 同一测试文件断言关键符号清单里的每个名字都能在 `src/cli/query/engine-loader.ts` 找到具名导出/声明，防止清单宣布不存在或已删除的符号
-- [ ] `.github/workflows/release.yml` 的 verify job 在 Build 之后包含 `node dist/cli/index.js doctor --json`；`tests/unit/scripts/release-workflow.test.ts` 用 js-yaml 解析并断言该步骤存在
-- [ ] `docs/user-guide/cli-usage.md` 记录 `doctor --json` 的输出字段与退出码；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-archguard-doctor-release-selfcheck` 通过
+- [x] `src/cli/index.ts` 注册 `doctor` 子命令；`npm run build` 后 `node dist/cli/index.js doctor --json` exit 0，stdout 是可解析 JSON，含 `version`、`build`、`symbols` 三个键
+- [x] `tests/unit/cli/commands/doctor.test.ts` 新增用例：用临时 dist 夹具（含全部关键符号）⇒ exit 0；删掉 `StalenessStatus` 一处声明后 ⇒ exit 1、JSON `symbols` 中该项 `present:false`、输出含 `doctor=missing-symbols`
+- [x] 同一测试文件断言关键符号清单里的每个名字都能在 `src/cli/query/engine-loader.ts` 找到具名导出/声明，防止清单宣布不存在或已删除的符号
+- [x] `.github/workflows/release.yml` 的 verify job 在 Build 之后包含 `node dist/cli/index.js doctor --json`；`tests/unit/scripts/release-workflow.test.ts` 用 js-yaml 解析并断言该步骤存在
+- [x] `docs/user-guide/cli-usage.md` 记录 `doctor --json` 的输出字段与退出码；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-archguard-doctor-release-selfcheck` 通过
 
 ## DoD
 
 不是「命令能打印」就算完成。要在真实构建上运行 `node dist/cli/index.js doctor --json`：输出里 version 与 package.json 一致、build.commit 在未设置 env 时显式为 not-checked、symbols 每一项 present 与 `dist/` 实际内容一致；再把 dist 指向一个删掉 `StalenessStatus` 的副本，命令必须 exit 1 并输出 `doctor=missing-symbols`。同时 release.yml 的 verify 步骤能被 js-yaml 解析并读到该命令，证明它真的在发布前执行。
+
+## ADR-007 dark axis
+
+该轴仍暗,理由:本任务新增 doctor 子命令与发布前置检查，未改动依赖图，未产出 L_D/L_G 读数
 
 ## Touches
 
