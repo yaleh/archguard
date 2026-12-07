@@ -38,15 +38,15 @@ depends_on:
 
 ## AC
 
-- [ ] `plugin/agy/package.json` 存在，`name` 为 `@yalehwang/archguard-agy-plugin`，`.dependencies["@yalehwang/archguard"]` 是 exact version（无 `^`/`~`）；`node scripts/sync-version-carriers.mjs --check` 与 `node scripts/sync-plugin-core-pin.mjs --check` 都 exit 0，`bash scripts/check-version-carriers.sh` exit 0
-- [ ] mutation 用例：`npx vitest run tests/unit/scripts/version-carriers-check.test.ts` exit 0，新增用例只改 `plugin/agy/plugin.json`（或 `plugin/agy/package.json`）的 version、保持 `VERSION` 不变 ⇒ `check-version-carriers.sh` exit 1 且 `CAUSE=version-carriers-disagree`；只改 agy 包 core pin ⇒ exit 1 且 `CAUSE=plugin-core-dependency-not-exact`
-- [ ] `.github/workflows/publish.yml` 在 core 与 Claude 插件 publish 之后包含 agy 包的 `npm publish --provenance --access public`；`tests/unit/scripts/release-workflow.test.ts` 用 js-yaml 解析并断言步骤顺序与命令
-- [ ] `bash scripts/verify-release-install.sh 9.9.9 --dry-run` 输出三个包的安装计划（core / Claude 插件 / agy 插件）；同一测试文件断言三个包名都出现，且 `install-verify=` 标记仍输出
-- [ ] `verify-release-install.sh` 的 agy 步骤以 `npm pack` 产物为输入：`npx vitest run tests/unit/scripts/release-install-verify.test.ts` exit 0，断言脚本与测试 fixture 不把 checkout 路径当安装源；tarball 缺一个 skill 的 fixture ⇒ exit 1；`agy` 不在 PATH ⇒ exit 3
-- [ ] `verify-release-install.sh` 的 agy 判定解析 `agy plugin list` 原文：测试断言它分别取 skills 数与 MCP server 数、保留原始输出片段、且不读取安装脚本自己打印的 summary；fixture 中 skills=2/MCP=1 ⇒ 0，skills=1/MCP=1 ⇒ 1
-- [ ] `npm pack --dry-run --json`（在 `plugin/agy` 下）包含 `plugin.json`、`mcp_config.json`、`skills/arch-layer-review/SKILL.md`、`skills/project-semantics-discovery/SKILL.md`，且不含任何 `node_modules/` 路径；缺任一必需文件或多出 node_modules 的 fixture 让发布自检 exit 1（测试断言）
-- [ ] `node scripts/record-release-run.mjs --tag v9.9.9 --cli-publish success --plugin-publish success --install-verify success --agy-plugin-publish success` 写入含该列的一行；`tests/unit/scripts/release-run-ledger.test.ts` 断言旧的三列行仍能通过 `check-release-ledger.sh`（AC-005 不被收紧或放宽）
-- [ ] `README.md` 的发布/安装章节补 agy 包；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-agy-release-carriers` 通过
+- [x] `plugin/agy/package.json` 存在，`name` 为 `@yalehwang/archguard-agy-plugin`，`.dependencies["@yalehwang/archguard"]` 是 exact version（无 `^`/`~`）；`node scripts/sync-version-carriers.mjs --check` 与 `node scripts/sync-plugin-core-pin.mjs --check` 都 exit 0，`bash scripts/check-version-carriers.sh` exit 0
+- [x] mutation 用例：`npx vitest run tests/unit/scripts/version-carriers-check.test.ts` exit 0，新增用例只改 `plugin/agy/plugin.json`（或 `plugin/agy/package.json`）的 version、保持 `VERSION` 不变 ⇒ `check-version-carriers.sh` exit 1 且 `CAUSE=version-carriers-disagree`；只改 agy 包 core pin ⇒ exit 1 且 `CAUSE=plugin-core-dependency-not-exact`
+- [x] `.github/workflows/publish.yml` 在 core 与 Claude 插件 publish 之后包含 agy 包的 `npm publish --provenance --access public`；`tests/unit/scripts/release-workflow.test.ts` 用 js-yaml 解析并断言步骤顺序与命令
+- [x] `bash scripts/verify-release-install.sh 9.9.9 --dry-run` 输出三个包的安装计划（core / Claude 插件 / agy 插件）；同一测试文件断言三个包名都出现，且 `install-verify=` 标记仍输出
+- [x] `verify-release-install.sh` 的 agy 步骤以 `npm pack` 产物为输入：`npx vitest run tests/unit/scripts/release-install-verify.test.ts` exit 0，断言脚本与测试 fixture 不把 checkout 路径当安装源；tarball 缺一个 skill 的 fixture ⇒ exit 1；`agy` 不在 PATH ⇒ exit 3
+- [x] `verify-release-install.sh` 的 agy 判定解析 `agy plugin list` 原文：测试断言它分别取 skills 数与 MCP server 数、保留原始输出片段、且不读取安装脚本自己打印的 summary；fixture 中 skills=2/MCP=1 ⇒ 0，skills=1/MCP=1 ⇒ 1
+- [x] `npm pack --dry-run --json`（在 `plugin/agy` 下）包含 `plugin.json`、`mcp_config.json`、`skills/arch-layer-review/SKILL.md`、`skills/project-semantics-discovery/SKILL.md`，且不含任何 `node_modules/` 路径；缺任一必需文件或多出 node_modules 的 fixture 让发布自检 exit 1（测试断言）
+- [x] `node scripts/record-release-run.mjs --tag v9.9.9 --cli-publish success --plugin-publish success --install-verify success --agy-plugin-publish success` 写入含该列的一行；`tests/unit/scripts/release-run-ledger.test.ts` 断言旧的三列行仍能通过 `check-release-ledger.sh`（AC-005 不被收紧或放宽）
+- [x] `README.md` 的发布/安装章节补 agy 包；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-agy-release-carriers` 通过
 
 ## DoD
 
@@ -59,6 +59,7 @@ depends_on:
 - scripts/sync-version-carriers.mjs
 - scripts/check-version-carriers.sh
 - scripts/sync-plugin-core-pin.mjs
+- scripts/release.sh
 - scripts/verify-release-install.sh
 - scripts/record-release-run.mjs
 - scripts/check-release-ledger.sh
@@ -68,3 +69,19 @@ depends_on:
 - tests/unit/scripts/release-workflow.test.ts
 - tests/unit/scripts/release-install-verify.test.ts (new)
 - README.md
+
+## 验证记录
+
+- AC1：`node scripts/sync-version-carriers.mjs --check` → exit 0（`all carriers == 0.1.45`）；`node scripts/sync-plugin-core-pin.mjs --check` → exit 0（`plugin core pin ok: 0.1.45 (plugin/package.json)` 与 `... (plugin/agy/package.json)`）；`bash scripts/check-version-carriers.sh` → exit 0。`plugin/agy/package.json` name=`@yalehwang/archguard-agy-plugin`，pin=`0.1.45`（exact，无 `^`/`~`）。两个新 `.version` 载体在 agy 包成对存在时生效；历史 fixture 无 agy 包时按旧语义跳过（不破坏既有回归契约）。
+- AC2：`npx vitest run tests/unit/scripts/version-carriers-check.test.ts` → 31 passed。mutation 实测：只把 `plugin/agy/plugin.json` 的 version 改 0.0.1、VERSION 保持 9.9.9 ⇒ exit 1 `CAUSE=version-carriers-disagree`（`{'plugin/agy/plugin.json': '0.0.1'}`）；只把 agy core pin 改 0.0.1 ⇒ exit 1 `CAUSE=plugin-core-dependency-not-exact`；`^`/`~` 同样拒绝。
+- AC3：`npx vitest run tests/unit/scripts/release-workflow.test.ts` → 15 passed；js-yaml 解析 `publish.yml`，步骤顺序 core < Claude plugin < agy plugin，三个 publish run 均含 `npm publish --provenance --access public`。
+- AC4：`bash scripts/verify-release-install.sh 9.9.9 --dry-run` → exit 0，输出三包计划（`@yalehwang/archguard` / `@yalehwang/archguard-claude-plugin` / `@yalehwang/archguard-agy-plugin`），末行 `install-verify=success`；release-workflow.test.ts 与 release-install-verify.test.ts 都断言三包名与 marker。
+- AC5/AC6：`npx vitest run tests/unit/scripts/release-install-verify.test.ts` → 7 passed。安装源是 `npm pack` 后解包的 `.../package`（断言不等于 fixture 包根）；agy 原文 skills=2/MCP=1 ⇒ exit 0；原文 1 skill ⇒ exit 1（保留 `Components: 1 skill, 1 MCP server` 片段）；tarball 缺一个 skill ⇒ 发布自检 exit 1；files 白名单含 node_modules ⇒ exit 1；agy 不在 PATH ⇒ exit 3。shim 的 installer summary 故意报 9 skills / 9 MCP，脚本仍以 `agy plugin list` 原文判定（exit 0 证明不读 summary）。
+- AC7：`plugin/agy` 下 `npm pack --dry-run --json` entryCount=9，含 `plugin.json`、`mcp_config.json`、两个 `SKILL.md`，`node_modules/` 路径 0。
+- AC8：`node scripts/record-release-run.mjs --tag v9.9.9 --cli-publish success --plugin-publish success --install-verify success --agy-plugin-publish success --ledger <tmp>` → exit 0，行内含 `agy-plugin-publish`；`check-release-ledger.sh` 对该行 exit 0；旧三列行与 `agy-plugin-publish=failure` 行仍 exit 0（AC-005 不收紧/不放宽）。
+- AC9：README「Using with agy → Releasing the agy package」补发布/安装说明；`npm run type-check` → exit 0；`bash scripts/test.sh --for-task gap-agy-release-carriers` → exit 0（host delivery parity OK + 4 files / 79 tests passed）。全量 suite 由机械 fan-in 执行。
+- DoD（dry 版本同步）：在 scratch 载体树上用 `release.sh` 同一组生成器（`sync-version-carriers.mjs --from-package` + `sync-plugin-core-pin.mjs --from-package`）同步到 9.9.9，读回 8 个 `.version` 全部 = 9.9.9（`package.json`、`package-lock.json`、`package-lock.json#packages[""]`、`.claude-plugin/marketplace.json`、`plugin/package.json`、`plugin/.claude-plugin/plugin.json`、`plugin/agy/package.json`、`plugin/agy/plugin.json`）与 2 个 core pin 全部 = 9.9.9；`check-version-carriers.sh` exit 0。单独把 `plugin/agy/plugin.json` 改旧 ⇒ `CAUSE=version-carriers-disagree` exit 1；恢复后 exit 0。
+- DoD（真实 tarball）：`plugin/agy` 真实 `npm pack` → `yalehwang-archguard-agy-plugin-0.1.45.tgz`，size=22698 / unpackedSize=75329 / entryCount=9，SHA256=`ff92f57a9c270e784aa32e196f9b4158e1f603dda68658faa30dd80b26481f77`；tar 列表 9 项，无 `node_modules/`。解包到临时目录，在隔离临时 HOME 用真实 agy 1.5.25 `plugin install`（exit 0），`agy plugin list` 原文 `- archguard (enabled, 0.1.45)` / `Components: 2 skills, 1 MCP server`；安装副本无 node_modules；真实 `~/.gemini` 未被触碰（全程 HOME/XDG 指向 scratch）。
+- DoD（dry-run 三包计划）：`bash scripts/verify-release-install.sh 9.9.9 --dry-run` 输出 core / claude / agy 三行计划与 `agy payload: 4 required paths, no node_modules/`，末行 `install-verify=success`。
+- 顺带修正：`scripts/release.sh` 的 `FILES` 加入两个 agy 清单，否则 release commit 不会带上同步后的 agy 载体（已加入 `## Touches`）；对无 agy 包的历史 fixture 因 `[ -f ... ] || continue` 保持兼容。
+该轴仍暗,理由:发布/安装链路任务不产生 L_D/L_G 架构读数，验证面是版本载体一致性、tarball 负载与 agy 原文计数。
