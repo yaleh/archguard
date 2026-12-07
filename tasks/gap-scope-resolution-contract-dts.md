@@ -29,11 +29,11 @@ extra:
 
 ## AC
 
-- [ ] `src/index.ts` 从 `src/cli/query/engine-loader.ts` 导出 `StalenessStatus`、`StalenessInfo`、`computeStaleness`、`resolveScope` 与一个带 `scopeKey` / `generatedAt` / `staleness` 的契约类型；`npm run build` 后 `grep -Eq 'StalenessStatus|StalenessInfo' dist/index.d.ts` exit 0，且 `grep -q 'scopeKey' dist/index.d.ts` exit 0
-- [ ] 解析结果的运行时形态含 `scopeKey` 且 `scopeKey === key`：`npx vitest run tests/unit/cli/query/engine-loader.test.ts` exit 0，新增用例在真实夹具上断言两者相等，并断言 `staleness.status` 属于 `fresh | stale | not-checked`
-- [ ] `docs/user-guide/query-scope-contract.md` 存在，含机器可读字段块（标记 `scope-resolution-contract`）与「不存在 `staleScope` 字段」的说明；同一测试文件中的用例解析该字段块，并与 `src/index.ts` 导出的契约类型的属性集合逐字段比对，多一个或少一个即红
-- [ ] 负对照：同一测试文件中断言比对函数对字段集合 `["scopeKey", "generatedAt", "staleScope"]`（相对真实类型多出 `staleScope`）返回不匹配——证明「文档宣布了不存在的字段」会让检查变红，而不是恒绿
-- [ ] `npm run type-check` exit 0，且 `bash scripts/test.sh --for-task gap-scope-resolution-contract-dts` 通过
+- [x] `src/index.ts` 从 `src/cli/query/engine-loader.ts` 导出 `StalenessStatus`、`StalenessInfo`、`computeStaleness`、`resolveScope` 与一个带 `scopeKey` / `generatedAt` / `staleness` 的契约类型；`npm run build` 后 `grep -Eq 'StalenessStatus|StalenessInfo' dist/index.d.ts` exit 0，且 `grep -q 'scopeKey' dist/index.d.ts` exit 0
+- [x] 解析结果的运行时形态含 `scopeKey` 且 `scopeKey === key`：`npx vitest run tests/unit/cli/query/engine-loader.test.ts` exit 0，新增用例在真实夹具上断言两者相等，并断言 `staleness.status` 属于 `fresh | stale | not-checked`
+- [x] `docs/user-guide/query-scope-contract.md` 存在，含机器可读字段块（标记 `scope-resolution-contract`）与「不存在 `staleScope` 字段」的说明；同一测试文件中的用例解析该字段块，并与 `src/index.ts` 导出的契约类型的属性集合逐字段比对，多一个或少一个即红
+- [x] 负对照：同一测试文件中断言比对函数对字段集合 `["scopeKey", "generatedAt", "staleScope"]`（相对真实类型多出 `staleScope`）返回不匹配——证明「文档宣布了不存在的字段」会让检查变红，而不是恒绿
+- [x] `npm run type-check` exit 0，且 `bash scripts/test.sh --for-task gap-scope-resolution-contract-dts` 通过
 
 ## DoD
 
@@ -46,3 +46,7 @@ extra:
 - src/cli/query/engine-loader.ts
 - docs/user-guide/query-scope-contract.md (new)
 - tests/unit/cli/query/engine-loader.test.ts
+
+## ADR-007 暗轴
+
+- 该轴仍暗,理由:本任务只新增包入口的契约类型/函数重导出与一页契约文档，未改变 src/ 的模块分层方向，也未产出 L_D/L_G 计量读数
