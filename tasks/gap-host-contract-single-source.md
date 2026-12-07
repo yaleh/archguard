@@ -30,16 +30,20 @@ depends_on:
 
 ## AC
 
-- [ ] `plugin/hosts.json` 是合法 JSON，含恰好 3 个宿主；`portableSkills` 恰为 `arch-layer-review` 与 `project-semantics-discovery`；`hostOnlySkills` 恰为 `.claude/skills/` 的 4 个且每个有非空理由；agy 条目含 `skillBodyLimitBytes: 24000`、MCP kind 为 user-level、包路径指向 `plugin/agy/`
-- [ ] `node --experimental-strip-types scripts/check-host-parity.ts --json` 在本仓 exit 0，输出每个宿主的 skill 存在性、名称一致性、body 字节数、Host mapping 覆盖；`npx vitest run tests/unit/scripts/host-parity-check.test.ts` exit 0
-- [ ] 负对照（同一测试文件，fixture 仓）：缺一个声明 skill ⇒ exit 1；body 超过 24000 字节 ⇒ exit 1；缺 `mcp_config.json` ⇒ exit 1；某个 portable SKILL.md 的 `## Host mapping` 少一个宿主 ⇒ exit 1；`hosts.json` 不可读 ⇒ exit 3（不是 1、更不是 0）
-- [ ] 双源一致：检查器断言 `.agents/skills/<name>/SKILL.md` 与 `plugin/skills/<name>/SKILL.md` 的 SHA256 相同；`plugin/agy/skills/<name>` 若为 symlink，`readlink -f` 必须指向 `plugin/skills/<name>`，若为副本则 SHA256 相同；fixture 中改一个字节 ⇒ 检查器 exit 1
-- [ ] 静态门接线：`scripts/test.sh` 在 vitest 之前执行 `check-host-parity.ts`；`tests/unit/scripts/host-parity-check.test.ts` 断言该调用存在，且检查器非零时 suite 非零
-- [ ] `README.md` 增加三宿主交付说明（Claude plugin / Codex user MCP / agy package）；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-host-contract-single-source` 通过
+- [x] `plugin/hosts.json` 是合法 JSON，含恰好 3 个宿主；`portableSkills` 恰为 `arch-layer-review` 与 `project-semantics-discovery`；`hostOnlySkills` 恰为 `.claude/skills/` 的 4 个且每个有非空理由；agy 条目含 `skillBodyLimitBytes: 24000`、MCP kind 为 user-level、包路径指向 `plugin/agy/`
+- [x] `node --experimental-strip-types scripts/check-host-parity.ts --json` 在本仓 exit 0，输出每个宿主的 skill 存在性、名称一致性、body 字节数、Host mapping 覆盖；`npx vitest run tests/unit/scripts/host-parity-check.test.ts` exit 0
+- [x] 负对照（同一测试文件，fixture 仓）：缺一个声明 skill ⇒ exit 1；body 超过 24000 字节 ⇒ exit 1；缺 `mcp_config.json` ⇒ exit 1；某个 portable SKILL.md 的 `## Host mapping` 少一个宿主 ⇒ exit 1；`hosts.json` 不可读 ⇒ exit 3（不是 1、更不是 0）
+- [x] 双源一致：检查器断言 `.agents/skills/<name>/SKILL.md` 与 `plugin/skills/<name>/SKILL.md` 的 SHA256 相同；`plugin/agy/skills/<name>` 若为 symlink，`readlink -f` 必须指向 `plugin/skills/<name>`，若为副本则 SHA256 相同；fixture 中改一个字节 ⇒ 检查器 exit 1
+- [x] 静态门接线：`scripts/test.sh` 在 vitest 之前执行 `check-host-parity.ts`；`tests/unit/scripts/host-parity-check.test.ts` 断言该调用存在，且检查器非零时 suite 非零
+- [x] `README.md` 增加三宿主交付说明（Claude plugin / Codex user MCP / agy package）；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-host-contract-single-source` 通过
 
 ## DoD
 
 不是「多了一个 JSON」。要在本仓真实跑 `check-host-parity.ts --json` 并读到三个宿主各自的 skill 列表、body 字节数与 Host mapping 覆盖，且 `.agents/skills` 与 `plugin/skills` 的 SHA 逐项相等；再用一个临时 fixture 仓真实制造「缺 skill / 超 24000 / 缺 MCP / Host mapping 缺宿主」四种红，分别看到 exit 1；把 `hosts.json` 改成坏 JSON 看到 exit 3。最后跑一次完整的 `bash scripts/test.sh`，确认 parity 检查真的在 vitest 之前执行。
+
+## ADR-007 dark axis
+
+该轴仍暗,理由:本任务只收敛三宿主交付声明、只读 parity 检查与 skill/README 文档，未改动 src/ 下任何源文件，ArchGuard 的程序/依赖图前后一致。
 
 ## Touches
 
@@ -52,4 +56,6 @@ depends_on:
 - .agents/skills/project-semantics-discovery/SKILL.md
 - plugin/skills/arch-layer-review/SKILL.md
 - plugin/skills/project-semantics-discovery/SKILL.md
+- plugin/agy/skills/arch-layer-review/SKILL.md
+- plugin/agy/skills/project-semantics-discovery/SKILL.md
 - README.md
