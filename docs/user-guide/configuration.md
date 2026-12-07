@@ -590,7 +590,7 @@ print one machine-readable line to stderr:
 | `conflicting-source-selection` | `--all`/`--from-workspace` was combined with `-s/--sources` or `--config` | `selection=--all+--sources` or `selection=--all+--config` |
 | `invalid-workspace-scope-declaration` | unparseable JSON, missing/empty `scopes`, malformed entry, or duplicate `name` | `path=<file> reason=<reason>` |
 
-A invalid declaration or a missing source is validated before any scope is
+An invalid declaration or a missing source is validated before any scope is
 analyzed, so the remaining scopes are never silently analyzed as if they were
 the project root.
 
