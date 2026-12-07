@@ -66,3 +66,11 @@ Fixture `/tmp/archguard-dod-workspace-scopes`: `pkg-a/src/a.ts`, `pkg-b/src/b.ts
 - src/types/config-cli.ts
 - tests/unit/cli/commands/analyze.test.ts
 - docs/user-guide/configuration.md
+
+## Blocker
+
+**2026-12-07T17:15:48.955Z — worker 未落地（exited-not-landed）**
+
+- 未落地原因：step=suite: suite red
+- run_id：wk-prod-anchor
+- session_id：c9516453-49ae-4e1b-b7ea-57fdb738ec5b
