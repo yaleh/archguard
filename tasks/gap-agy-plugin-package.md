@@ -2,7 +2,7 @@
 id: gap-agy-plugin-package
 title: agy 安装包 plugin/agy：两个 canonical skill + strict-JSON mcp_config +
   plugin.json（按测量+证据补全结论，排除 node_modules）
-status: todo
+status: ready
 labels:
   - gap
   - agy
