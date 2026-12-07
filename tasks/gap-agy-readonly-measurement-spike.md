@@ -49,11 +49,3 @@ extra:
 
 - tasks/gap-agy-readonly-measurement-spike.md
 - docs/dev-guide/agy-host-support-spike.md (new)
-
-## Blocker
-
-**2026-12-07T17:34:31.847Z — worker 未落地（exited-not-landed）**
-
-- 未落地原因：step=suite: suite red
-- run_id：wk-prod-anchor
-- session_id：a17f5c90-5d99-4359-9820-e462c3e8adfd
