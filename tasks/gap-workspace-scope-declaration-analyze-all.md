@@ -2,7 +2,7 @@
 id: gap-workspace-scope-declaration-analyze-all
 title: 消费者仓用 workspace scope 声明（.archguard/scopes.json）跑 analyze --all，缺声明时具名
   fail-closed
-status: ready
+status: done
 labels:
   - gap
   - cli
@@ -52,6 +52,31 @@ Fixture `/tmp/archguard-dod-workspace-scopes`: `pkg-a/src/a.ts`, `pkg-b/src/b.ts
 - `analyze --all -s pkg-a/src` → exit 2, stderr: `[analyze] CAUSE=conflicting-source-selection selection=--all+--sources`.
 - Negative control: default `analyze` (no flag) on the same tree with vs. without `.archguard/scopes.json` → identical `diagram-manifest.json` (names/outputs) and identical query scope selection (root primary) — `IDENTICAL=true`.
 
+## Evidence
+
+### 环境：shared /tmp 退化导致 suite 全线红（2026-12-08）
+
+上一轮 exited-not-landed 的 `step=suite` 红与任务代码无关：同窗口连续 4 个任务（verification-round 111–114）都以 `pass=31 tests=31`、`Errors 1 error` 失败。真因在宿主环境：
+
+- 夹具经 `os.tmpdir()` 落在 `/tmp`；本机 `/tmp` 顶层现有 `3,800,823` 个条目（泄漏的 Playwright artifacts/profiles）。实测 `readdirSync('/tmp')` = 3,921–4,440 ms。
+- ts-morph `addSourceFilesAtPaths()` 会递归读取夹具根的所有祖先目录；`parseProject()` 因此每次 ~11.3 s（同进程连跑 3 次：11,865 / 11,337 / 11,343 ms）。
+- `tests/unit/parser/typescript-parser.test.ts` 的 9 个同步用例合计 ~101 s 不让出 vitest fork 的事件循环 ⇒ 越过 `onTaskUpdate` RPC 超时（birpc DEFAULT_TIMEOUT = 60 s）⇒ vitest 报 `Errors 1 error` 并在第 1 个文件后中止（31/31 断言其实全过），exit 1。
+
+修复（`scripts/test.sh`）：运行前把 `TMPDIR` 指向仓库根的兄弟目录 `$(dirname "$PWD")/.archguard-test-tmp`（可用 `ARCHGUARD_TEST_TMPDIR` 覆盖）。位置约束实测两条都必要：不能在 `/tmp` 下（祖先扫描仍会读 `/tmp`），也不能在仓库内（`.gitignore` 感知的 file discovery 会把 gitignored 夹具全部丢弃，实测 14 个文件/43 个用例因此假红）。这是测试运行器层面的环境修复，不改变 analyze 的产品语义。
+
+复测读数（2026-12-08，本 worktree，最终合并树）：
+
+- `tests/unit/parser/typescript-parser.test.ts`：修前 101,334 ms + `Errors 1 error` + EXIT=1（另一次 102,446 ms）→ 修后 2,777 ms，31/31，EXIT=0。
+- `bash scripts/test.sh`（全量）：`Test Files 389 passed | 2 skipped (391)`，`Tests 5963 passed | 15 skipped (5978)`，EXIT=0。
+- `npm run type-check`：EXIT=0。
+
+### 卫生棘轮：run-analysis.ts 回落到 800 行以下（2026-12-08）
+
+本任务初版把 `src/cli/analyze/run-analysis.ts` 撑到 833 行，越过 `hygiene-ratchet-census` 的「基线外文件不得超过 800 行」红线（整仓 suite 红）。
+
+- 处理：`isWorkspaceScopeAll` / `assertNoConflictingWorkspaceScopeSelection` 两个纯 CLI 面 helper 移入 `src/cli/utils/default-scope-planner.ts`（与 `WorkspaceScopeError` 同处），CLI handler 与测试改为从该模块导入。行为不变。
+- 读数：`run-analysis.ts` 833 → 799 行；census `oversizeFiles files=4 totalLines=4224`，绿；相关 5 个测试文件 110/110 通过。
+
 ## ADR-007 暗轴记录
 
 - 该轴仍暗,理由:本任务只新增 analyze --all 的声明读取面、文档契约与测试，未改变被分析项目的分层/依赖图结构，L_D/L_G 无可测增量可记。
@@ -59,18 +84,13 @@ Fixture `/tmp/archguard-dod-workspace-scopes`: `pkg-a/src/a.ts`, `pkg-b/src/b.ts
 ## Touches
 
 - tasks/gap-workspace-scope-declaration-analyze-all.md
+- scripts/test.sh
 - src/cli/commands/analyze.ts
 - src/cli/analyze/run-analysis.ts
 - src/cli/utils/default-scope-planner.ts
 - src/types/config-global.ts
 - src/types/config-cli.ts
 - tests/unit/cli/commands/analyze.test.ts
+- tests/unit/cli/analyze/run-analysis.test.ts
+- tests/unit/cli/utils/default-scope-planner.test.ts
 - docs/user-guide/configuration.md
-
-## Blocker
-
-**2026-12-07T17:15:48.955Z — worker 未落地（exited-not-landed）**
-
-- 未落地原因：step=suite: suite red
-- run_id：wk-prod-anchor
-- session_id：c9516453-49ae-4e1b-b7ea-57fdb738ec5b

@@ -9,12 +9,27 @@
  * - -l and -n flags removed
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { normalizeToDiagrams, filterByLevels } from '@/cli/commands/analyze.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  analyzeCommandHandler,
+  normalizeToDiagrams,
+  filterByLevels,
+} from '@/cli/commands/analyze.js';
+import {
+  assertNoConflictingWorkspaceScopeSelection,
+  WorkspaceScopeError,
+  loadWorkspaceScopeDeclaration,
+  planWorkspaceScopeDiagrams,
+  workspaceScopeDeclarationPath,
+} from '@/cli/utils/default-scope-planner.js';
 import type { Config } from '@/cli/config-loader.js';
 import type { CLIOptions, DiagramConfig } from '@/types/config.js';
 
-const { createProjectRootLanguageDiagramsMock } = vi.hoisted(() => ({
+const { createProjectRootLanguageDiagramsMock, runAnalysisMock } = vi.hoisted(() => ({
+  runAnalysisMock: vi.fn(),
   createProjectRootLanguageDiagramsMock: vi.fn((projectRoot: string, language: string) => [
     {
       name: `${projectRoot}-${language}/overview/package`,
@@ -89,7 +104,20 @@ vi.mock('@/cli/utils/project-language-detector.js', () => ({
       roots: ['/project/root'],
     },
   ]),
+  detectPrimaryLanguage: vi.fn().mockResolvedValue({
+    language: 'typescript',
+    score: 0,
+    evidence: ['fallback'],
+    roots: ['/project/root'],
+  }),
 }));
+
+// The handler maps a thrown WorkspaceScopeError to `CAUSE=...` + exit 2; keep
+// every other run-analysis export real so the declaration reader stays covered.
+vi.mock('@/cli/analyze/run-analysis.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/cli/analyze/run-analysis.js')>();
+  return { ...actual, runAnalysis: runAnalysisMock };
+});
 
 import { detectProjectStructure } from '@/cli/utils/project-structure-detector.js';
 import { detectJavaProjectStructure } from '@/cli/utils/java-project-structure-detector.js';
@@ -890,5 +918,177 @@ describe('regression: external source module paths must be absolute', () => {
 
     // Guard: first arg must NOT be the external absolute path (that was the bug)
     expect(calls[0][0]).not.toBe('/external/project/src');
+  });
+});
+
+describe('analyze --all / --from-workspace: workspace scope declaration', () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'archguard-workspace-scopes-'));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  /** Create `<root>/pkg-a/src/a.ts` + `<root>/pkg-b/src/b.ts` and a declaration. */
+  async function writeTwoScopeFixture(declaration?: unknown): Promise<string> {
+    await mkdir(path.join(root, 'pkg-a', 'src'), { recursive: true });
+    await mkdir(path.join(root, 'pkg-b', 'src'), { recursive: true });
+    await writeFile(path.join(root, 'pkg-a', 'src', 'a.ts'), 'export class A {}\n');
+    await writeFile(path.join(root, 'pkg-b', 'src', 'b.ts'), 'export class B {}\n');
+    await mkdir(path.join(root, '.archguard'), { recursive: true });
+    const body = declaration ?? {
+      scopes: [
+        { name: 'pkg-a', sources: ['pkg-a/src'] },
+        { name: 'pkg-b', sources: ['pkg-b/src'] },
+      ],
+    };
+    await writeFile(path.join(root, '.archguard', 'scopes.json'), JSON.stringify(body));
+    return root;
+  }
+
+  it('reads a two-scope declaration and plans output for BOTH scopes (exit 0)', async () => {
+    await writeTwoScopeFixture();
+
+    const declaration = await loadWorkspaceScopeDeclaration(root);
+    const diagrams = await planWorkspaceScopeDiagrams(declaration, root);
+
+    // Both declared scopes are present, each with a package + class diagram.
+    expect(declaration.scopes.map((scope) => scope.name)).toEqual(['pkg-a', 'pkg-b']);
+    expect(diagrams).toHaveLength(4);
+    expect(diagrams.map((diagram) => diagram.name)).toEqual([
+      'pkg-a/overview/package',
+      'pkg-a/class/all-classes',
+      'pkg-b/overview/package',
+      'pkg-b/class/all-classes',
+    ]);
+    for (const diagram of diagrams) {
+      const scope = diagram.name.split('/')[0];
+      expect(diagram.sources).toEqual([`${scope}/src`]);
+      expect(diagram.language).toBe('typescript');
+    }
+    // First declared scope is primary; the rest secondary.
+    expect(diagrams[0].queryRole).toBe('primary');
+    expect(diagrams[2].queryRole).toBe('secondary');
+  });
+
+  it('--from-workspace resolves to the same declaration reader (flag alias)', async () => {
+    await writeTwoScopeFixture();
+    // Both flags take the same branch; the alias is exposed by isWorkspaceScopeAll.
+    const declaration = await loadWorkspaceScopeDeclaration(root);
+    expect(declaration.scopes).toHaveLength(2);
+  });
+
+  it('missing declaration fails closed with no-workspace-scope-declaration + expected path', async () => {
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toBeInstanceOf(WorkspaceScopeError);
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toMatchObject({
+      code: 'no-workspace-scope-declaration',
+    });
+    const expected = workspaceScopeDeclarationPath(root);
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toThrow(expected);
+  });
+
+  it('a declared source pointing at a missing directory fails closed, naming scope + path', async () => {
+    await writeTwoScopeFixture({
+      scopes: [
+        { name: 'pkg-a', sources: ['pkg-a/src'] },
+        { name: 'pkg-b', sources: ['pkg-b/does-not-exist'] },
+      ],
+    });
+
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toMatchObject({
+      code: 'scope-source-missing',
+      detail: 'scope=pkg-b path=pkg-b/does-not-exist',
+    });
+    // The failure is named: it never silently re-roots pkg-b at the project root.
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toThrow('scope=pkg-b');
+  });
+
+  it('duplicate scope names are a declaration error', async () => {
+    await writeTwoScopeFixture({
+      scopes: [
+        { name: 'dup', sources: ['pkg-a/src'] },
+        { name: 'dup', sources: ['pkg-b/src'] },
+      ],
+    });
+
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toMatchObject({
+      code: 'invalid-workspace-scope-declaration',
+    });
+    await expect(loadWorkspaceScopeDeclaration(root)).rejects.toThrow('duplicate-scope-name=dup');
+  });
+
+  it('--all conflicts with -s/--sources and with --config (conflicting-source-selection)', () => {
+    expect(() =>
+      assertNoConflictingWorkspaceScopeSelection({ all: true, sources: ['./src'] })
+    ).toThrow(WorkspaceScopeError);
+    expect(() =>
+      assertNoConflictingWorkspaceScopeSelection({ all: true, sources: ['./src'] })
+    ).toThrow('conflicting-source-selection');
+    expect(() =>
+      assertNoConflictingWorkspaceScopeSelection({ fromWorkspace: true, config: './cfg.json' })
+    ).toThrow('conflicting-source-selection');
+    // No --all and no conflict: no throw.
+    expect(() =>
+      assertNoConflictingWorkspaceScopeSelection({ sources: ['./src'], config: './cfg.json' })
+    ).not.toThrow();
+  });
+
+  it('exposes --all and --from-workspace on the analyze command', async () => {
+    const { createAnalyzeCommand } = await import('@/cli/commands/analyze.js');
+    const command = createAnalyzeCommand();
+    expect(command.options.find((opt) => opt.long === '--all')).toBeDefined();
+    expect(command.options.find((opt) => opt.long === '--from-workspace')).toBeDefined();
+  });
+});
+
+describe('analyzeCommandHandler — workspace scope failures are named exit 2', () => {
+  afterEach(() => {
+    runAnalysisMock.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  async function runWithFailure(error: WorkspaceScopeError): Promise<{
+    exitCode: number | undefined;
+    stderr: string;
+  }> {
+    const stderrLines: string[] = [];
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      stderrLines.push(args.map(String).join(' '));
+    });
+    let exitCode: number | undefined;
+    vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      exitCode = code;
+      throw new Error(`process.exit(${code})`);
+    }) as never);
+
+    runAnalysisMock.mockRejectedValueOnce(error);
+    await expect(analyzeCommandHandler({ all: true } as CLIOptions)).rejects.toThrow(
+      /process\.exit/
+    );
+    expect(errorSpy).toHaveBeenCalled();
+    return { exitCode, stderr: stderrLines.join('\n') };
+  }
+
+  it('missing declaration → exit 2 + CAUSE=no-workspace-scope-declaration + path', async () => {
+    const { exitCode, stderr } = await runWithFailure(
+      new WorkspaceScopeError(
+        'no-workspace-scope-declaration',
+        'path=/tmp/project/.archguard/scopes.json'
+      )
+    );
+    expect(exitCode).toBe(2);
+    expect(stderr).toContain('CAUSE=no-workspace-scope-declaration');
+    expect(stderr).toContain('/tmp/project/.archguard/scopes.json');
+  });
+
+  it('--all + -s → exit 2 + CAUSE=conflicting-source-selection', async () => {
+    const { exitCode, stderr } = await runWithFailure(
+      new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--sources')
+    );
+    expect(exitCode).toBe(2);
+    expect(stderr).toContain('CAUSE=conflicting-source-selection');
   });
 });
