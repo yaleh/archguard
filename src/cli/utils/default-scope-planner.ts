@@ -1,6 +1,7 @@
 import path from 'path';
 import { readFile, stat } from 'node:fs/promises';
 import type {
+  CLIOptions,
   DiagramConfig,
   WorkspaceScopeDeclaration,
   WorkspaceScopeDeclarationEntry,
@@ -156,9 +157,32 @@ export class WorkspaceScopeError extends Error {
   }
 }
 
+/**
+ * True when the run should select its scopes from
+ * `<projectRoot>/.archguard/scopes.json` (`analyze --all` /
+ * `analyze --from-workspace`).
+ */
+export function isWorkspaceScopeAll(cliOptions: Partial<CLIOptions>): boolean {
+  return cliOptions.all === true || cliOptions.fromWorkspace === true;
+}
+
+/**
+ * `--all` owns source selection. Combining it with `-s/--sources` or
+ * `--config` would silently merge two source trees, so it is rejected with a
+ * named `conflicting-source-selection` error instead.
+ */
+export function assertNoConflictingWorkspaceScopeSelection(cliOptions: Partial<CLIOptions>): void {
+  if (!isWorkspaceScopeAll(cliOptions)) return;
+  if (Array.isArray(cliOptions.sources) && cliOptions.sources.length > 0) {
+    throw new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--sources');
+  }
+  if (cliOptions.config) {
+    throw new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--config');
+  }
+}
+
 /** Declaration path relative to the project root. */
 export const WORKSPACE_SCOPE_DECLARATION_RELATIVE_PATH = '.archguard/scopes.json';
-
 /** Absolute path of the workspace scope declaration for a project root. */
 export function workspaceScopeDeclarationPath(projectRoot: string): string {
   return path.join(path.resolve(projectRoot), '.archguard', 'scopes.json');

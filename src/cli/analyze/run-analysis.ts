@@ -19,7 +19,8 @@ import {
 } from '../cache/diagram-manifest.js';
 import { filterByLevels, normalizeToDiagrams } from './normalize-to-diagrams.js';
 import {
-  WorkspaceScopeError,
+  assertNoConflictingWorkspaceScopeSelection,
+  isWorkspaceScopeAll,
   loadWorkspaceScopeDeclaration,
   planWorkspaceScopeDiagrams,
 } from '../utils/default-scope-planner.js';
@@ -53,15 +54,6 @@ import { computeArchHealth } from './arch-health.js';
 import type { ArchHealthOutcome } from './arch-health.js';
 import { DEFAULT_EXCLUDE_PATTERNS } from '../utils/default-excludes.js';
 import { realpathOrSelf } from '../processors/arch-json-utils.js';
-
-// Re-exported for the CLI handler (named CAUSE → exit 2) and for tests.
-export {
-  WorkspaceScopeError,
-  loadWorkspaceScopeDeclaration,
-  planWorkspaceScopeDiagrams,
-  workspaceScopeDeclarationPath,
-} from '../utils/default-scope-planner.js';
-export type { WorkspaceScopeErrorCode } from '../utils/default-scope-planner.js';
 
 /**
  * Load and initialize the plugin for a language, injecting the parser backend
@@ -164,30 +156,6 @@ function isPartialRun(cliOptions: Partial<CLIOptions>): boolean {
   return hasLevelFilter || hasSourceOverride;
 }
 
-/**
- * True when the run should select its scopes from
- * `<projectRoot>/.archguard/scopes.json` (`analyze --all` /
- * `analyze --from-workspace`).
- */
-export function isWorkspaceScopeAll(cliOptions: Partial<CLIOptions>): boolean {
-  return cliOptions.all === true || cliOptions.fromWorkspace === true;
-}
-
-/**
- * `--all` owns source selection. Combining it with `-s/--sources` or
- * `--config` would silently merge two source trees, so it is rejected with a
- * named `conflicting-source-selection` error instead.
- */
-export function assertNoConflictingWorkspaceScopeSelection(cliOptions: Partial<CLIOptions>): void {
-  if (!isWorkspaceScopeAll(cliOptions)) return;
-  if (Array.isArray(cliOptions.sources) && cliOptions.sources.length > 0) {
-    throw new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--sources');
-  }
-  if (cliOptions.config) {
-    throw new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--config');
-  }
-}
-
 /** TypeScript extensions scanned for the advisory coverage check. */
 const SOURCE_SCAN_EXTENSIONS = 'ts,tsx';
 
@@ -272,10 +240,8 @@ function collectDiagramOutputs(results: DiagramResult[]): Record<string, string[
 export async function runAnalysis(options: RunAnalysisOptions): Promise<RunAnalysisResult> {
   const { sessionRoot, workDir, cliOptions, reporter } = options;
   const workspaceAll = isWorkspaceScopeAll(cliOptions);
-  if (workspaceAll) {
-    // Fail before any config/diagram work so the caller gets a clean exit 2.
-    assertNoConflictingWorkspaceScopeSelection(cliOptions);
-  }
+  // Fail before any config/diagram work so the caller gets a clean exit 2.
+  if (workspaceAll) assertNoConflictingWorkspaceScopeSelection(cliOptions);
   reporter.start('Loading configuration...');
 
   const configLoader = new ConfigLoader(sessionRoot);

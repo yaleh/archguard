@@ -19,12 +19,12 @@ import {
   filterByLevels,
 } from '@/cli/commands/analyze.js';
 import {
+  assertNoConflictingWorkspaceScopeSelection,
   WorkspaceScopeError,
   loadWorkspaceScopeDeclaration,
   planWorkspaceScopeDiagrams,
   workspaceScopeDeclarationPath,
 } from '@/cli/utils/default-scope-planner.js';
-import { assertNoConflictingWorkspaceScopeSelection } from '@/cli/analyze/run-analysis.js';
 import type { Config } from '@/cli/config-loader.js';
 import type { CLIOptions, DiagramConfig } from '@/types/config.js';
 
