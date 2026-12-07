@@ -33,17 +33,21 @@ depends_on:
 
 ## AC
 
-- [ ] `docs/dev-guide/agy-npm-package-form-spike.md` 新增 `## 证据补全` 节，逐项标记 present / missing / not-evaluated，并附每项的原始命令与输出
-- [ ] 隔离环境：文档记录 `HOME`、`XDG_CONFIG_HOME`、`XDG_DATA_HOME` 三者都指向临时目录的实际值；负控制两次 `agy plugin list` 原文可见（临时=0，真实非 0）
-- [ ] 只读证明：真实 `~/.gemini` 的前后 `find … | sort | sha256sum` 与 `mcp_config.json` SHA256 两组读数完全一致
-- [ ] T2：文档含 node_modules 处理结论、安装后 `du -sh` 体积、`agy plugin list` 启动耗时；若 spike 原文缺失，本任务补测并贴出读数
-- [ ] T5：文档含 tarball SHA256、`npm pack` 文件清单、tarball 安装后 `agy plugin list` 原文的 skills 数与 MCP server 数（2 / 1，分开取），且明确计数来自 agy 而非脚本 summary
-- [ ] 任一必需读数确实不可得 ⇒ 该行写 not-evaluated 并保留原始 stderr；本任务不得把这些缺口记成通过，也不得据此关闭包结构结论
-- [ ] `bash scripts/test.sh --for-task gap-agy-npm-form-proof-completion` 通过（本任务只改文档与证据）
+- [x] `docs/dev-guide/agy-npm-package-form-spike.md` 新增 `## 证据补全` 节，逐项标记 present / missing / not-evaluated，并附每项的原始命令与输出
+- [x] 隔离环境：文档记录 `HOME`、`XDG_CONFIG_HOME`、`XDG_DATA_HOME` 三者都指向临时目录的实际值；负控制两次 `agy plugin list` 原文可见（临时=0，真实非 0）
+- [x] 只读证明：真实 `~/.gemini` 的前后 `find … | sort | sha256sum` 与 `mcp_config.json` SHA256 两组读数完全一致
+- [x] T2：文档含 node_modules 处理结论、安装后 `du -sh` 体积、`agy plugin list` 启动耗时；若 spike 原文缺失，本任务补测并贴出读数
+- [x] T5：文档含 tarball SHA256、`npm pack` 文件清单、tarball 安装后 `agy plugin list` 原文的 skills 数与 MCP server 数（2 / 1，分开取），且明确计数来自 agy 而非脚本 summary
+- [x] 任一必需读数确实不可得 ⇒ 该行写 not-evaluated 并保留原始 stderr；本任务不得把这些缺口记成通过，也不得据此关闭包结构结论
+- [x] `bash scripts/test.sh --for-task gap-agy-npm-form-proof-completion` 通过（本任务只改文档与证据）
 
 ## DoD
 
 打开 `docs/dev-guide/agy-npm-package-form-spike.md` 的 `## 证据补全`，五项逐项能读到原始命令与读数：隔离三环境变量、负控制两次原文、前后两组哈希、T2 体积/耗时、T5 原文 2 skills / 1 MCP。若某行是补测出来的，要能看到补测前后的文档差异与原始输出；若某行 not-evaluated，要能看到原始 stderr。不能只写「已确认」。
+
+## ADR-007 dark axis
+
+该轴仍暗,理由:本任务只新增证据补全文档（原始命令与读数），无 src/ 代码或架构改动，L_D/L_G 无可测增量。
 
 ## Touches
 
