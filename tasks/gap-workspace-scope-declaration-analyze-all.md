@@ -2,7 +2,7 @@
 id: gap-workspace-scope-declaration-analyze-all
 title: 消费者仓用 workspace scope 声明（.archguard/scopes.json）跑 analyze --all，缺声明时具名
   fail-closed
-status: ready
+status: done
 labels:
   - gap
   - cli

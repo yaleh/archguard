@@ -8,6 +8,7 @@ Complete guide to configuring ArchGuard for your project.
 - [Configuration Schema](#configuration-schema)
 - [Environment Variables](#environment-variables)
 - [CLI Options](#cli-options)
+- [Workspace Scope Declarations](#workspace-scope-declarations)
 - [Configuration Priority](#configuration-priority)
 - [Examples](#examples)
 - [Best Practices](#best-practices)
@@ -525,6 +526,73 @@ archguard analyze \
 ```
 
 See [CLI Usage Guide](cli-usage.md) for complete CLI reference.
+
+---
+
+## Workspace Scope Declarations
+
+`analyze --all` (alias: `analyze --from-workspace`) analyzes the scopes a
+repository declares in `<projectRoot>/.archguard/scopes.json`. It is the
+consumer-side alternative to teaching every caller a hard-coded path table:
+the repository owns its analysis scope, and ArchGuard reads it.
+
+### Declaration File
+
+**Location**: `<projectRoot>/.archguard/scopes.json`
+
+**Shape**:
+
+```json
+{
+  "scopes": [
+    { "name": "api", "sources": ["packages/api/src"] },
+    { "name": "web", "sources": ["packages/web/src", "packages/shared/src"] }
+  ]
+}
+```
+
+- `scopes` must be a non-empty array.
+- `name` labels the scope and namespaces its diagrams (`api/overview/package`,
+  `api/class/all-classes`). Names must be unique; a duplicate is a declaration
+  error.
+- `sources` are resolved **relative to the project root** (the directory that
+  contains `.archguard/`). Every declared source must exist and must be a
+  directory.
+- Language is detected per scope from its first source (TypeScript fallback).
+- The first declared scope is the primary query scope; the rest are secondary.
+
+### Behavior
+
+```bash
+archguard analyze --all
+# equivalent alias
+archguard analyze --from-workspace
+```
+
+`--all` selects sources **only** from the declaration: it does not recurse, does
+not guess directories, and does not read `diagrams` from
+`archguard.config.json`. Without the flag, `analyze` keeps its existing
+auto-detection / `-s` / `--config` behavior byte-for-byte.
+
+### Fail-Closed CAUSEs
+
+The mode never falls back to analyzing the project root. Failures exit `2` and
+print one machine-readable line to stderr:
+
+```text
+[analyze] CAUSE=<code> <detail>
+```
+
+| CAUSE | Meaning | `detail` |
+|-------|---------|----------|
+| `no-workspace-scope-declaration` | `<projectRoot>/.archguard/scopes.json` does not exist | `path=<expected absolute path>` |
+| `scope-source-missing` | a declared `sources` entry is not an existing directory | `scope=<name> path=<declared path>` |
+| `conflicting-source-selection` | `--all`/`--from-workspace` was combined with `-s/--sources` or `--config` | `selection=--all+--sources` or `selection=--all+--config` |
+| `invalid-workspace-scope-declaration` | unparseable JSON, missing/empty `scopes`, malformed entry, or duplicate `name` | `path=<file> reason=<reason>` |
+
+An invalid declaration or a missing source is validated before any scope is
+analyzed, so the remaining scopes are never silently analyzed as if they were
+the project root.
 
 ---
 
