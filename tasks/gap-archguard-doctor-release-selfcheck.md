@@ -1,7 +1,7 @@
 ---
 id: gap-archguard-doctor-release-selfcheck
 title: archguard doctor --json：版本 + 构建 + 关键符号存在性，并接入 release 前置自检
-status: todo
+status: ready
 labels:
   - gap
   - cli
