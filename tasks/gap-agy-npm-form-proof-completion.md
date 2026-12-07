@@ -1,7 +1,7 @@
 ---
 id: gap-agy-npm-form-proof-completion
 title: agy npm 形态测量的证据补全：XDG 隔离 + 隔离 HOME 负控制 + 只读哈希 + T2 体积/耗时 + T5 agy 原文计数
-status: todo
+status: ready
 labels:
   - gap
   - agy
