@@ -21,6 +21,7 @@ import path from 'node:path';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const CHECK = path.join(REPO_ROOT, 'scripts/check-version-carriers.sh');
 const GENERATOR = path.join(REPO_ROOT, 'scripts/sync-version-carriers.mjs');
+const PIN_GENERATOR = path.join(REPO_ROOT, 'scripts/sync-plugin-core-pin.mjs');
 
 const FIXTURE_VERSION = '1.2.3';
 const DRIFTED_VERSION = '9.9.9';
@@ -60,6 +61,15 @@ function writeFixture(dir: string, version = FIXTURE_VERSION): void {
   writeJson(dir, 'plugin/package.json', { name: 'fixture-plugin', version });
   // The real plugin manifest is tab-indented; mirror that so the generator is exercised on it.
   writeJson(dir, 'plugin/.claude-plugin/plugin.json', { name: 'fixture-plugin', version }, '\t');
+  // The agy package carries two more `.version` carriers and a second exact-core pin. When present
+  // as a pair they are in scope for the guard; the legacy-tree compatibility cases below rely on
+  // the guard treating an absent agy package exactly as before.
+  writeJson(dir, 'plugin/agy/package.json', {
+    name: '@yalehwang/archguard-agy-plugin',
+    version,
+    dependencies: { '@yalehwang/archguard': version },
+  });
+  writeJson(dir, 'plugin/agy/plugin.json', { name: 'archguard', version });
   fs.writeFileSync(path.join(dir, 'VERSION'), `${version}\n`, 'utf-8');
 }
 
@@ -90,6 +100,12 @@ function writePartialBumpFixture(
     { name: 'fixture-plugin', version: pluginVersion },
     '\t'
   );
+  writeJson(dir, 'plugin/agy/package.json', {
+    name: '@yalehwang/archguard-agy-plugin',
+    version: pluginVersion,
+    dependencies: { '@yalehwang/archguard': pluginVersion },
+  });
+  writeJson(dir, 'plugin/agy/plugin.json', { name: 'archguard', version: pluginVersion });
   fs.writeFileSync(path.join(dir, 'VERSION'), `${versionFile}\n`, 'utf-8');
 }
 
@@ -150,6 +166,22 @@ const CARRIERS: Array<{
         d.version = v;
       }),
   },
+  {
+    label: 'plugin/agy/package.json',
+    file: 'plugin/agy/package.json',
+    setVersion: (dir, v) =>
+      mutate(dir, 'plugin/agy/package.json', (d) => {
+        d.version = v;
+      }),
+  },
+  {
+    label: 'plugin/agy/plugin.json',
+    file: 'plugin/agy/plugin.json',
+    setVersion: (dir, v) =>
+      mutate(dir, 'plugin/agy/plugin.json', (d) => {
+        d.version = v;
+      }),
+  },
 ];
 
 function runCheck(root: string) {
@@ -158,6 +190,10 @@ function runCheck(root: string) {
 
 function runGenerator(args: string[]) {
   return spawnSync('node', [GENERATOR, ...args], { encoding: 'utf-8' });
+}
+
+function runPinGenerator(args: string[]) {
+  return spawnSync('node', [PIN_GENERATOR, ...args], { encoding: 'utf-8' });
 }
 
 /** Every file under `dir` keyed by its path relative to `dir`, for byte-level comparisons. */
@@ -238,6 +274,39 @@ describe('check-version-carriers.sh — criterion is the external source VERSION
         expect(r.stderr).toContain(`期望全部等于 ${FIXTURE_VERSION}`);
       });
     }
+  });
+
+  describe('the agy exact-core pin is a second pin carrier', () => {
+    it('exits 1 with CAUSE=plugin-core-dependency-not-exact when only the agy pin drifts', () => {
+      writeFixture(dir);
+      mutate(dir, 'plugin/agy/package.json', (d) => {
+        d.dependencies['@yalehwang/archguard'] = DRIFTED_VERSION;
+      });
+
+      const r = runCheck(dir);
+
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('CAUSE=plugin-core-dependency-not-exact');
+      expect(r.stderr).toContain('plugin/agy/package.json');
+      expect(r.stderr).toContain(`'${DRIFTED_VERSION}'`);
+      // The `.version` carriers are untouched; this is the pin, not generic version drift.
+      expect(r.stderr).not.toContain('CAUSE=version-carriers-disagree');
+    });
+
+    it('rejects a ranged agy pin (^ / ~) the same way', () => {
+      for (const ranged of ['^1.2.3', '~1.2.3']) {
+        writeFixture(dir);
+        mutate(dir, 'plugin/agy/package.json', (d) => {
+          d.dependencies['@yalehwang/archguard'] = ranged;
+        });
+
+        const r = runCheck(dir);
+
+        expect(r.status, `${ranged} must be rejected`).toBe(1);
+        expect(r.stderr).toContain('CAUSE=plugin-core-dependency-not-exact');
+        expect(r.stderr).toContain(`'${ranged}'`);
+      }
+    });
   });
 
   describe('unreadable sources are reported as unreadable, not as drift', () => {
@@ -362,6 +431,9 @@ describe('sync-version-carriers.mjs --from-package (generator)', () => {
 
     const gen = runGenerator(['--from-package', dir]);
     expect(gen.status).toBe(0);
+    // npm's `version` lifecycle runs the pin generator right after this one; the composite check
+    // therefore also expects the exact-core pins (including the agy package's) to have converged.
+    expect(runPinGenerator(['--from-package', dir]).status).toBe(0);
 
     // The generator anchors on package.json's (new) version and writes VERSION + all six.
     expect(fs.readFileSync(path.join(dir, 'VERSION'), 'utf-8').trim()).toBe('0.1.40');
@@ -404,5 +476,21 @@ describe('sync-version-carriers.mjs --from-package (generator)', () => {
     );
     expect(pluginManifest).toContain('\t"version": "0.1.40"');
     expect(pluginManifest).not.toContain('  "version"');
+  });
+
+  it('converges the agy version carriers AND its exact-core pin', () => {
+    writePartialBumpFixture(dir, '0.1.40', '0.1.39', '0.1.39');
+
+    expect(runGenerator(['--from-package', dir]).status).toBe(0);
+    expect(runPinGenerator(['--from-package', dir]).status).toBe(0);
+
+    const agyPackage = readJson(path.join(dir, 'plugin/agy/package.json'));
+    expect(agyPackage.version).toBe('0.1.40');
+    expect(agyPackage.dependencies['@yalehwang/archguard']).toBe('0.1.40');
+    expect(readJson(path.join(dir, 'plugin/agy/plugin.json')).version).toBe('0.1.40');
+
+    const check = runCheck(dir);
+    expect(check.status).toBe(0);
+    expect(check.stdout).toContain('all carriers == 0.1.40');
   });
 });

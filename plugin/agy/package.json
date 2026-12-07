@@ -8,6 +8,9 @@
     "mcp_config.json",
     "skills/"
   ],
+  "dependencies": {
+    "@yalehwang/archguard": "0.1.45"
+  },
   "engines": {
     "node": ">=18.0.0"
   },
