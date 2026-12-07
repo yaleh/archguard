@@ -1,7 +1,7 @@
 ---
 id: gap-host-contract-single-source
 title: 三宿主交付契约单一来源 plugin/hosts.json + Host mapping + 仓内 parity 检查接入静态门
-status: todo
+status: ready
 labels:
   - gap
   - host
