@@ -38,7 +38,7 @@ depends_on:
 
 ## DoD
 
-在真实夹具上读到两条读数：查询一个 `generatedAt` 早于 HEAD 的 scope（不传 scopeKey）时，响应里 `scopeResolution === "implicit"` 且 `staleness.status === "stale"`；同一 TS 夹具的 `(root)` 包 fan 读数与手工数出的跨包边一致（修前 0/0，修后等于边数），或在无法归一化时明确为 not-evaluated 而非 0。并且契约页的 implicit 语义与实现逐字一致（测试断言），q uay 文档中「refuse stale implicit default」的错误声明不再被 archguard 契约页复制。
+在真实夹具上读到两条读数：查询一个 `generatedAt` 早于 HEAD 的 scope（不传 scopeKey）时，响应里 `scopeResolution === "implicit"` 且 `staleness.status === "stale"`；同一 TS 夹具的 `(root)` 包 fan 读数与手工数出的跨包边一致（修前 0/0，修后等于边数），或在无法归一化时明确为 not-evaluated 而非 0。并且契约页的 implicit 语义与实现逐字一致（测试断言），quay 文档中「refuse stale implicit default」的错误声明不再被 archguard 契约页复制。
 
 ## Touches
 
