@@ -278,6 +278,40 @@ declaration presence — and pins `.agents/skills/<name>/SKILL.md` byte-for-byte
 canonical directory). `scripts/test.sh` runs the checker before vitest, so drift reds
 the full suite and every scoped gate.
 
+#### Checking what this machine actually installed
+
+Parity judges the repository delivery surface. What a session can actually use depends
+on the machine's user-scope install state, so `scripts/host-doctor.ts` reports that
+state read-only:
+
+```bash
+node --experimental-strip-types scripts/host-doctor.ts          # human output
+node --experimental-strip-types scripts/host-doctor.ts --json   # consumable report
+```
+
+Every host in the report (`claude`, `codex`, `agy`) carries a `verdict`
+(`compatible` / `incompatible` / `not-evaluated`), a `reason`, the absolute `evidence`
+paths it read or attempted, and the `cli` executable resolved from `PATH`
+(`null` when absent):
+
+- **claude** — `$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json` (default
+  `~/.claude`) has a user-scope `archguard@archguard` entry, and the MCP launcher its
+  install names (`mcp-launcher.mjs`, with `${CLAUDE_PLUGIN_ROOT}` expanded) exists.
+- **codex** — `$CODEX_HOME/config.toml` (default `~/.codex`) has a
+  `[mcp_servers.archguard]` table whose `command` resolves and whose `args` name an
+  existing `dist/cli/index.js`. Other keys (`default_tools_approval_mode`, timeouts) are
+  never a pass signal.
+- **agy** — `~/.gemini/config/plugins/archguard` carries both canonical portable skills,
+  and `~/.gemini/config/mcp_config.json` has a **user-level** `archguard` registration
+  pointing at an existing core entry. A plugin-level registration is bootstrap only and
+  never counts, because it spawns with cwd set to the plugin directory.
+
+Exit codes mirror the three values: `0` every host compatible, `1` at least one
+`incompatible` (and none `not-evaluated`), `3` at least one `not-evaluated` — a
+`not-evaluated` reading is never reported as `compatible`, and 3 wins over 1 because
+"cannot judge" is the least confident reading. The command installs nothing and writes
+no host configuration.
+
 ### Analyzing an External Project
 
 Point archguard at any project path — no configuration file needed:

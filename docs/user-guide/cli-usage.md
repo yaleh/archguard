@@ -11,6 +11,7 @@ Complete reference for ArchGuard command-line interface.
   - [mcp](#mcp)
   - [init](#init)
   - [cache](#cache)
+  - [host-doctor (repository script)](#host-doctor-repository-script)
 - [Configuration](#configuration)
 - [Examples](#examples)
 - [Best Practices](#best-practices)
@@ -271,6 +272,46 @@ Manage ArchGuard cache.
 archguard cache stats   # View cache statistics
 archguard cache clear   # Clear all cached data
 ```
+
+---
+
+### host-doctor (repository script)
+
+Read-only machine-state check for the three supported hosts. Unlike
+`scripts/check-host-parity.ts`, which judges the repository delivery surface,
+this script judges what the current machine actually installed for a session:
+
+```bash
+node --experimental-strip-types scripts/host-doctor.ts          # human output
+node --experimental-strip-types scripts/host-doctor.ts --json   # consumable report
+```
+
+`--json` emits `{ home, contract, hosts, exitCode }`. Each entry in `hosts` has:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `host` | `claude` \| `codex` \| `agy` | The host being judged |
+| `verdict` | `compatible` \| `incompatible` \| `not-evaluated` | Three-valued reading; a `not-evaluated` arm is never reported as `compatible` |
+| `reason` | string | Why the verdict was reached |
+| `evidence` | string[] | Absolute paths read or attempted (HOME install state) |
+| `cli` | string \| null | The host CLI resolved from `PATH`, or `null` when absent |
+
+The arms read:
+
+- **claude** — `$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json` (default
+  `~/.claude`) for a user-scope `archguard@archguard` entry, then the
+  `mcp-launcher.mjs` its `.mcp.json` names.
+- **codex** — `$CODEX_HOME/config.toml` (default `~/.codex`) for a
+  `[mcp_servers.archguard]` table whose `command` resolves and whose `args` point at
+  an existing `dist/cli/index.js`.
+- **agy** — `~/.gemini/config/plugins/archguard` for the two canonical skills and
+  `~/.gemini/config/mcp_config.json` for a user-level `archguard` registration.
+  Plugin-level registrations do not count.
+
+Exit codes: `0` every host `compatible`; `1` at least one `incompatible` (and none
+`not-evaluated`); `3` at least one `not-evaluated`. Missing CLI or an unreadable host
+file is `not-evaluated`; a present CLI with a missing/wrong install surface is
+`incompatible`. Nothing is installed or written.
 
 ---
 
