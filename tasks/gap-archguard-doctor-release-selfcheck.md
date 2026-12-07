@@ -1,7 +1,7 @@
 ---
 id: gap-archguard-doctor-release-selfcheck
 title: archguard doctor --json：版本 + 构建 + 关键符号存在性，并接入 release 前置自检
-status: ready
+status: needs-human
 labels:
   - gap
   - cli
@@ -56,6 +56,18 @@ extra:
 - .github/workflows/release.yml
 - docs/user-guide/cli-usage.md
 
+## Evidence
+
+2026-12-08 续做轮（复用 worktree，未重做既有 2 个 commit）：
+
+- AC1 — 在 worktree 的真实 `dist/` 上运行 `node dist/cli/index.js doctor --json`：exit 0，stdout 为可解析 JSON，含 `version` / `build` / `symbols` 三个键；`version=0.1.45` 与 `package.json` 一致。
+- AC2 — `bash scripts/test.sh tests/unit/cli/commands/doctor.test.ts tests/unit/scripts/release-workflow.test.ts`：2 files / 18 tests 全绿（3.04s）。负臂在真实 dist 副本上复核：删掉 `engine-loader.d.ts` 的 `export type StalenessStatus` 行后 `doctor --dist <copy>` exit 1，`status=doctor=missing-symbols`，该项 `present:false, where:[]`，stderr 输出 `doctor=missing-symbols`（名字仍被 `StalenessInfo` 引用，子串搜索会漏）。
+- AC3 — `declarationPattern` 在 `src/cli/query/engine-loader.ts` 上逐一命中：`export type StalenessStatus` / `export interface StalenessInfo` / `export function computeStaleness` / `export async function resolveScope`。
+- AC4 — `release-workflow.test.ts` 13 tests 绿；js-yaml 解析 release.yml 断言 verify job 中 doctor 步骤位于 `npm run build` 之后。
+- AC5 — `docs/user-guide/cli-usage.md` 已记录输出字段与退出码；fan-in typecheck exit 0（3.5s）；`--for-task` 作用域运行即上面两个测试文件，通过。
+- DoD 负臂 — 真实 dist 副本删声明 ⇒ exit 1 + `doctor=missing-symbols`（见 AC2）。
+- 上一轮 suite red 判读：`singleFork` 全量套件只完成 392 个测试文件中的 1 个（typescript-parser，105s）后以 `Errors 1 error` 结束，日志无任何 failing line，`rerun`/`baseline-red` 均为 `no-failing-lines-in-suite-log`；同一时刻另一任务的 suite 日志只有 RUN 行，宿主 load average ≈40。本任务 delta 的两个测试文件单跑全绿，判定为宿主负载导致的 fork 死亡（非 delta 回归），按 [[parser-pool-suite-flake-under-load]] 不重实现、不改断言。
+
 ## Blocker
 
 **2026-12-07T17:11:54.615Z — worker 未落地（exited-not-landed）**
@@ -63,3 +75,14 @@ extra:
 - 未落地原因：step=suite: suite red
 - run_id：wk-prod-anchor
 - session_id：1ddfa43d-163f-49fd-b76b-7fe564957ecb
+
+## Needs-Human
+
+**执行 2026-12-07T17:17:33.116Z — 停派终止（失败无法归因，⛔ 不再重派）**
+
+- 阻碍原因：exited-not-landed 失败无法归因（基建/契约疑似，非实现缺陷）——停止重派，⛔ 不再拿新会话撞同一堵墙：suite red could not be attributed to any failing test file in 2 consecutive rounds (bounded to at most one retry) — infra/contract suspected, not an implementable defect (parser extracted 0 of 0 failing lines and attributed none to a file); stopping instead of spending another worker session
+- 失败步/判词：step=suite: suite red
+- run_id：wk-prod-anchor
+- session_id：115b198c-3ac8-4a0c-ba43-c2939252c255
+- suite 日志：/data/home/yale/work/archguard/.quay/fan-in-suite-gap-archguard-doctor-release-selfcheck~wk-prod-anchor~1796663682342-10955c.log
+- fan-in 日志：/data/home/yale/work/archguard/.quay/fan-in-gap-archguard-doctor-release-selfcheck-wk-prod-anchor.log

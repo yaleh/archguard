@@ -36,16 +36,19 @@ cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Fixture temp root — keep test fixtures OFF the host's shared /tmp.
 #
 # Most fixtures are created with `mkdtemp(path.join(os.tmpdir(), ...))`. ts-morph's
-# addSourceFilesAtPaths() then recursively reads the PARENT-MOST directory of every
-# globbed fixture directory. On a shared host whose /tmp has accumulated millions of
-# leaked entries (Playwright artifacts/profiles), that single scan costs seconds per
-# parseProject(), so a test file's synchronous tests block the vitest worker event
-# loop past its 60s onTaskUpdate RPC timeout — vitest aborts the whole run with
-# "Errors 1 error" while every assertion actually passed.
+# addSourceFilesAtPaths() then recursively reads EVERY ANCESTOR directory of the
+# fixture root, not just the fixture. On a shared host whose /tmp has accumulated
+# millions of leaked entries (Playwright artifacts/profiles), the readdir of /tmp
+# costs seconds per parseProject(), so a test file's synchronous tests block the
+# vitest worker event loop past its 60s onTaskUpdate RPC timeout — vitest aborts
+# the whole run with "Errors 1 error" although every assertion passed.
 #
-# A repo-local, gitignored fixture root (`.gitignore` has `tmp/`) keeps those scans
-# tiny. `ARCHGUARD_TEST_TMPDIR` lets callers relocate it without editing this script.
-export TMPDIR="${ARCHGUARD_TEST_TMPDIR:-$PWD/tmp}"
+# The fixture root therefore must be (a) outside /tmp, and (b) outside the git
+# repository: file discovery unions .gitignore/.archguardignore from the fixture
+# root upward, so a gitignored in-repo root (e.g. `tmp/`) silently drops every
+# fixture file. A sibling of the repo root satisfies both. ARCHGUARD_TEST_TMPDIR
+# lets callers relocate it without editing this script.
+export TMPDIR="${ARCHGUARD_TEST_TMPDIR:-$(dirname "$PWD")/.archguard-test-tmp}"
 mkdir -p "$TMPDIR"
 
 FILES=()
