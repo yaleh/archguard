@@ -66,6 +66,11 @@ export interface StalenessInfo {
 /** Metadata about the scope a query was resolved against. */
 export interface ResolvedScopeInfo {
   key: string;
+  /**
+   * Published alias of {@link key}. Downstream consumers (e.g. quay's
+   * architecture probes) read `scopeKey`; it always equals `key`.
+   */
+  scopeKey: string;
   label: string;
   sources: string[];
   /** ISO-8601 timestamp of the manifest (analysis) that produced this scope. */
@@ -75,6 +80,24 @@ export interface ResolvedScopeInfo {
    * check; `loadEngine` always populates it.
    */
   staleness?: StalenessInfo;
+}
+
+/**
+ * Published contract of the scope-resolution result — the fields downstream
+ * consumers may depend on, and the fields documented in
+ * `docs/user-guide/query-scope-contract.md`.
+ *
+ * `loadEngine` returns a `ResolvedScopeInfo` carrying all three; the contract is
+ * the stable subset other packages are meant to read. Freshness is read from
+ * `staleness.status` — there is deliberately no boolean `staleScope` field.
+ */
+export interface ScopeResolutionContract {
+  /** Resolved scope key (equal to `ResolvedScopeInfo.key`). */
+  scopeKey: string;
+  /** ISO-8601 timestamp of the manifest (analysis) that produced this scope. */
+  generatedAt: string;
+  /** Snapshot-vs-HEAD verdict; `loadEngine` always populates it. */
+  staleness: StalenessInfo;
 }
 
 /**
@@ -383,6 +406,7 @@ export async function loadEngine(archDir: string, scopeKey?: string): Promise<Qu
   const projectRoot = path.dirname(archDir);
   const scopeInfo: ResolvedScopeInfo = {
     key: scopeEntry.key,
+    scopeKey: scopeEntry.key,
     label: scopeEntry.label,
     sources: scopeEntry.sources,
     generatedAt: manifest.generatedAt,
@@ -459,6 +483,7 @@ async function loadMergedEngine(
   const projectRoot = path.dirname(queryRoot);
   const scopeInfo: ResolvedScopeInfo = {
     key: scopeEntry.key,
+    scopeKey: scopeEntry.key,
     label: scopeEntry.label,
     sources: scopeEntry.sources,
     generatedAt: manifest.generatedAt,
