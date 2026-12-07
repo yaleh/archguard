@@ -548,6 +548,217 @@ Installed plugins:
 
 ---
 
+## 证据补全
+
+本任务（`gap-agy-npm-form-proof-completion`）在一个**新的** scratch 根
+`/tmp/agy-proof-Bbt0xs/` 下重跑了全部五项读数，逐项标记 present / missing / not-evaluated，
+并贴出原始命令与输出。宿主与 agy 版本不变：`agy --version` → `1.5.25`，Linux
+6.8.0-124-generic。所有 install/validate/query 都带 `HOME=/tmp/agy-proof-Bbt0xs/home-*` +
+隔离的 `XDG_CONFIG_HOME` / `XDG_DATA_HOME`；真实 `~/.gemini` 未被 install 触碰。
+
+### 汇总
+
+| # | 证据 | 状态 | 读数 |
+|---|---|---|---|
+| 1 | 隔离三环境变量 | **present** | `HOME` / `XDG_CONFIG_HOME` / `XDG_DATA_HOME` 全部指向 `/tmp/agy-proof-Bbt0xs/` 下（见 §补-1） |
+| 2 | 负控制（两次 `agy plugin list` 原文） | **present** | 临时 HOME：`No plugins installed.`（quay=0）；真实 HOME：`quay`（quay=1） |
+| 3 | 只读证明（前后两组哈希） | **present** | `mcp_config.json` `2b3e9a8c…13f5`；`config/` 树 `e2f647a1…89b4`；`config/plugins/` 树 `e50f6bcb…e948` — 前后一致 |
+| 4 | T2 node_modules / 体积 / 启动耗时 | **present** | 源码目录安装复制 `node_modules/`；源码目录 140 K vs tarball 116 K；`agy plugin list` 103–108 ms |
+| 5 | T5 tarball / 文件清单 / agy 原文计数 | **present** | SHA256 `a284d9f8…bdbd5`；9 条 entry；`agy plugin list --json` → 2 skills / 1 MCP server（分开取） |
+| 6 | 不可得读数 | **not-evaluated: none** | agy 1.5.25 在位，五项全部取得读数，无 stderr 缺口 |
+
+补测说明：本节的包根是 T2 形态（含真实 `node_modules/ms` 2.1.3）的**重建**，不是原
+`/tmp/agy-npm-spike-YpIt4v/` 的复用；因此 tarball SHA256 与 §T5.2 的 `c425593c…` **不同**
+（`package.json` 的 `description` 与 `dependencies` 字段不同），但 `entryCount` 同为 **9**、
+文件集合相同 —— 这是内容差异，不是漂移。
+
+### 补-1. 隔离环境（present）
+
+```console
+$ SCRATCH=$(mktemp -d /tmp/agy-proof-XXXXXX)      # → /tmp/agy-proof-Bbt0xs
+$ agy --version
+1.5.25
+
+# 每个 probe 都显式导出三者：
+HOME=/tmp/agy-proof-Bbt0xs/home-t5
+XDG_CONFIG_HOME=/tmp/agy-proof-Bbt0xs/xdg-t5/config
+XDG_DATA_HOME=/tmp/agy-proof-Bbt0xs/xdg-t5/data
+
+# 另有 home-src2 / xdg-src2（源码目录安装）与 home-neg / xdg-neg（负控制）
+$ find /tmp/agy-proof-Bbt0xs/xdg-t5 -mindepth 1 -type f | wc -l
+0
+```
+
+XDG 目录在 tarball 安装后仍为 **0 个文件**（两个目录本身存在但为空）——与 §0.2 的结论
+一致：agy 1.5.25 忽略 `XDG_CONFIG_HOME` / `XDG_DATA_HOME`，隔离实际由 `HOME` 覆盖提供，
+三者仍全部显式设置并记录实际路径。
+
+### 补-2. 负控制（present）
+
+```console
+$ HOME=/tmp/agy-proof-Bbt0xs/home-neg \
+  XDG_CONFIG_HOME=/tmp/agy-proof-Bbt0xs/xdg-neg/config \
+  XDG_DATA_HOME=/tmp/agy-proof-Bbt0xs/xdg-neg/data \
+  agy plugin list
+No plugins installed.
+$ echo $?
+0
+
+$ HOME=…/home-neg … agy plugin list --json
+[]
+$ echo $?
+0
+
+$ agy plugin list                                  # real HOME
+Installed plugins:
+- quay (enabled, 0.33.0)
+    Source:     antigravity
+    Components: 12 skills, 1 MCP server
+$ echo $?
+0
+```
+
+计数（对 `agy plugin list --json` 数组求长度，不读任何脚本 summary）：临时 HOME
+`plugins=0 quay=0`；真实 HOME `plugins=1 quay=1`。两个 HOME 的输出来自 agy 自身且明显不同，
+证明 agy 确实读取了被覆盖的 `$HOME`。
+
+### 补-3. 只读证明（present）
+
+在完整一轮 install 电池（validate ×1、tarball install、源码目录 install、tarball list、
+真实 `agy plugin list`）前后各取一次快照：
+
+```console
+# 前
+3d838731eb7a080293f64b5faef8e49d5b7283cc5896e44833097b5d4693cc73  proof-before.tree          # find ~/.gemini
+e2f647a16964353a0cef65ccb8e296ea5968f11dc85b06a523e10b6aacc389b4  proof-before-config.tree   # find ~/.gemini/config
+e50f6bcb5598d49209605412ad59e591c09a2d6f94334ac79185c56bc753e948  proof-before-plugins.tree  # find ~/.gemini/config/plugins
+2b3e9a8c4c06f4f3c649188013f5725afc9c8dd8b4d71c148623ed38d51713f5  proof-before-mcp.sha       # sha256sum ~/.gemini/config/mcp_config.json
+
+# 后
+3d838731eb7a080293f64b5faef8e49d5b7283cc5896e44833097b5d4693cc73  proof-after.tree
+e2f647a16964353a0cef65ccb8e296ea5968f11dc85b06a523e10b6aacc389b4  proof-after-config.tree
+e50f6bcb5598d49209605412ad59e591c09a2d6f94334ac79185c56bc753e948  proof-after-plugins.tree
+2b3e9a8c4c06f4f3c649188013f5725afc9c8dd8b4d71c148623ed38d51713f5  proof-after-mcp.sha
+
+$ diff proof-before.tree proof-after.tree;                   echo $?   # 0
+$ diff proof-before-config.tree proof-after-config.tree;     echo $?   # 0
+$ diff proof-before-plugins.tree proof-after-plugins.tree;   echo $?   # 0
+$ diff proof-before-mcp.sha proof-after-mcp.sha;             echo $?   # 0
+```
+
+`config/plugins` 树哈希 `e50f6bcb…e948` 与 §只读证明 中 spike 会话的读数**逐字节相同**（跨
+会话稳定）。注意：若把整个 `~/.gemini` 纳入快照，宿主 CLI 自己的会话日志
+（`~/.gemini/antigravity-cli/**`：`log/`、`brain/`、`conversations/` 等）会在本 agent 运行期间
+写入；本次记录中仅出现过一次此类差值，且**全部**落在 `antigravity-cli/` 前缀下，`config/`、
+`config/plugins/`、`mcp_config.json` 三处前后完全一致。真实 `mcp_config.json` 仍只含 `quay`
+一个 server。
+
+### 补-4. T2 读数（present）
+
+包根 = `package.json` + `plugin.json` + `mcp_config.json` + `skills/`（2 个真实副本）+
+`node_modules/ms`（2.1.3），`package.json` 带 `"dependencies": { "ms": "2.1.3" }`。
+
+```console
+$ HOME=…/home-src2 … agy plugin install /tmp/agy-proof-Bbt0xs/pkg
+  [ok]    archguard
+          ✔ skills      : 2 installed (arch-layer-review, project-semantics-discovery)
+          ✔ mcpServers  : 1 installed (archguard)
+          Installed to /tmp/agy-proof-Bbt0xs/home-src2/.gemini/config/plugins/archguard
+$ echo $?
+0
+
+$ test -d …/archguard/node_modules && echo YES
+YES
+$ find …/archguard/node_modules -type f
+…/archguard/node_modules/ms/index.js
+…/archguard/node_modules/ms/license.md
+…/archguard/node_modules/ms/package.json
+…/archguard/node_modules/ms/readme.md
+```
+
+| 安装输入 | 安装后 `du -sh` | `node_modules/` |
+|---|---:|---|
+| 源码目录（含 `node_modules/`） | **140 K** | 复制（24 K） |
+| tarball 解包目录 | **116 K** | 不存在 |
+
+`agy plugin list` 启动耗时（5 次，隔离 HOME，退出码全 0）：
+
+```console
+run1 exit=0 104ms
+run2 exit=0 108ms
+run3 exit=0 108ms
+run4 exit=0 106ms
+run5 exit=0 103ms
+```
+
+**结论**：`node_modules/` 被**原样复制**（既不忽略也不报错）；`validate --strict` 也不报警
+（§T2.2）。安装输入必须是 `npm pack` tarball。
+
+### 补-5. T5 读数（present）
+
+```console
+$ cd /tmp/agy-proof-Bbt0xs/pkg && npm pack --json     # entryCount=9, size=22155, unpackedSize=72429
+$ sha256sum yalehwang-archguard-agy-plugin-0.1.45.tgz
+a284d9f8f3330e672000b9a02a2079333330e5f0fa10896b2764879f001bdbd5  yalehwang-archguard-agy-plugin-0.1.45.tgz
+```
+
+`npm pack --json` 的 `files`（9 条，`bundled: []`，无任何 `node_modules/` 路径）：
+
+```text
+mcp_config.json
+package.json
+plugin.json
+skills/arch-layer-review/references/archguard-selfreview-example-output.json
+skills/arch-layer-review/references/goal-030-drift-and-stale-declaration-example.json
+skills/arch-layer-review/references/goal-030-example-output.json
+skills/arch-layer-review/SKILL.md
+skills/project-semantics-discovery/references/archguard-evidence.md
+skills/project-semantics-discovery/SKILL.md
+```
+
+tarball 解包并在隔离 HOME 安装后，**agy 自己的输出**：
+
+```console
+$ HOME=…/home-t5 … agy plugin install /tmp/agy-proof-Bbt0xs/t5-unpacked/package
+  [ok]    archguard
+          ✔ skills      : 2 installed (arch-layer-review, project-semantics-discovery)
+          ✔ mcpServers  : 1 installed (archguard)
+$ echo $?
+0
+
+$ HOME=…/home-t5 … agy plugin list
+Installed plugins:
+- archguard (enabled, 0.1.45)
+    Source:     antigravity
+    Components: 2 skills, 1 MCP server
+
+$ HOME=…/home-t5 … agy plugin list --json
+[
+  {
+    "name": "archguard",
+    "enabled": true,
+    "version": "0.1.45",
+    "source": "antigravity",
+    "path": "/tmp/agy-proof-Bbt0xs/home-t5/.gemini/config/plugins/archguard",
+    "skills": ["arch-layer-review", "project-semantics-discovery"],
+    "mcpServers": ["archguard"]
+  }
+]
+```
+
+计数取自 `agy plugin list --json` 的 `skills` 与 `mcpServers` **两个数组长度**：
+**skills = 2**、**MCP servers = 1**。这两个量是 agy 对已安装插件的读取，不是安装脚本的
+summary 行（脚本 summary 仅用于对照，两者一致）。安装后体积 **116 K**。
+
+### 补-6. 不可得读数（not-evaluated）
+
+无。本机 `agy` 1.5.25 可用且五项读数全部取得，没有任何一项需要记 not-evaluated。
+其余明确开放项（published tarball 的 registry 安装、真实 MCP server 的 spawn/cwd、其他
+操作系统）仍见 `## Not evaluated`，它们不是本任务五项清单的一部分，也不因本节的 present
+而被记成通过。
+
+---
+
 ## 结论
 
 ### C1. npm 包根是否可行
