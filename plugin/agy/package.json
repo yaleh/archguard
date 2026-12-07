@@ -1,0 +1,25 @@
+{
+  "name": "@yalehwang/archguard-agy-plugin",
+  "version": "0.1.45",
+  "description": "ArchGuard agy plugin: architecture query MCP server plus project-semantics-discovery and arch-layer-review skills. Install from the npm tarball, not from a checkout that has run npm install.",
+  "type": "module",
+  "files": [
+    "plugin.json",
+    "mcp_config.json",
+    "skills/"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yaleh/archguard.git",
+    "directory": "plugin/agy"
+  },
+  "license": "MIT",
+  "author": "yalehwang",
+  "bugs": {
+    "url": "https://github.com/yaleh/archguard/issues"
+  },
+  "homepage": "https://github.com/yaleh/archguard#readme"
+}

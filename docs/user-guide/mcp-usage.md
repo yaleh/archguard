@@ -162,6 +162,58 @@ Or type `/mcp` in the Codex TUI. `codex mcp list --json` should report an
 `archguard` entry with `enabled: true`, `transport.command: "node"`, and
 `transport.env.ARCHGUARD_PARSER_RUNTIME` set to your chosen policy.
 
+### agy
+
+ArchGuard ships an **agy plugin package** under `plugin/agy/` (published as
+`@yalehwang/archguard-agy-plugin`). It carries two canonical skills and an MCP
+server declaration:
+
+- `arch-layer-review` — Phase D1 semantic architecture review.
+- `project-semantics-discovery` — writes repository-specific `ProjectSemanticsInput`.
+
+Directory names match each `SKILL.md`'s `name:` field: agy 1.5.25's
+`--strict` validator requires canonical naming, a non-empty `version` in
+`plugin.json`, and a skill body of at most 24000 bytes.
+
+**Prerequisites**
+
+- `agy` ≥ 1.5.25.
+- Node.js ≥ 18 (the server is started as `node <archguard>/dist/cli/index.js mcp`).
+- ArchGuard installed first — `npm install -g @yalehwang/archguard`, or point the
+  server at a checkout that has been built (`npm run build`).
+- Install the plugin from the **npm tarball**, not from a source checkout that has
+  run `npm install`: `agy plugin install <dir>` copies the entire input tree
+  verbatim (including `node_modules/`), while `npm pack` honours the `files`
+  whitelist. Validate before installing:
+
+  ```bash
+  npm pack --dry-run --json   # run inside plugin/agy; no node_modules/ paths
+  agy plugin validate --strict plugin/agy
+  agy plugin install ./yalehwang-archguard-agy-plugin-<version>.tgz
+  ```
+
+**User-level MCP registration is required**
+
+Register the ArchGuard MCP server at **user scope** (agy's user config is
+`~/.gemini/config/mcp_config.json`), not only through the plugin's bundled
+`mcp_config.json`. ArchGuard analyses the **session workspace**, and a
+plugin-level server's working directory is the plugin directory — analysing the
+plugin's own files instead of the project you are working on. The shipped
+`plugin/agy/mcp_config.json` uses the same user-level `mcpServers` shape so it can
+be installed there (strict JSON — no `//` or `/* */` comments; agy's validator
+tolerates comments but the installer `JSON.parse`s the file and would silently
+drop a commented declaration).
+
+**Self-check**
+
+```bash
+agy plugin list            # archguard: 2 skills, 1 MCP server
+agy mcp list               # archguard registered; COMMAND/URL shows the node entry
+```
+
+`agy mcp list` must show `archguard`; if it is missing, the server was never
+registered at user scope (plugin-level registration alone is not enough).
+
 
 ### Custom Work Directory
 
