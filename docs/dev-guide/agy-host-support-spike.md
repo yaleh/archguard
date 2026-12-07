@@ -1,7 +1,8 @@
-# agy Host Support Spike — 1.5.25 (read-only measurement)
+# agy Host Support Spike — 1.5.25 (read-only measurement + live probes)
 
-Status: measurement complete. This document is the **single source of truth for the
-archguard agy package structure**; `gap-agy-plugin-package` consumes `## 包结构决定`.
+Status: measurement complete; the live probes' final readings are recorded in §9.
+This document is the **single source of truth for the archguard agy package structure**;
+`gap-agy-plugin-package` consumes `## 包结构决定`.
 
 - Date: 2026-12-08
 - Host: Linux 6.8.0-124-generic, `HOME=/home/yale`
@@ -152,12 +153,14 @@ probe reported `the body is 49999 bytes; only the first 24000 are loaded`.
 anything above is truncated to the first 24000 and warns. Under `--strict` that warning is a
 failure (the size-probe package exited 1).
 
-Both archguard skills are under the cap and therefore produce no truncation warning:
+Both archguard skills are under the cap and therefore produce no truncation warning. The
+current probe readings (`agy-compat-probe`, §9) supersede the earlier hand-measured body
+sizes — the SKILL.md bodies were edited after this table was first written:
 
 | Skill | SKILL.md total bytes | Frontmatter bytes | Body bytes | `--strict` |
 |---|---:|---:|---:|---|
-| `arch-layer-review` | 19302 | 552 | 18750 | pass, no warning |
-| `project-semantics-discovery` | 3127 | 417 | 2710 | pass, no warning |
+| `arch-layer-review` | 20405 | 552 | 19853 | pass, no warning |
+| `project-semantics-discovery` | 4280 | 417 | 3863 | pass, no warning |
 
 The 24000-byte cap therefore remains the package invariant (and is testable mechanically in
 `gap-agy-plugin-package`).
@@ -417,15 +420,20 @@ above.
 ## 7. Not evaluated (explicitly open, not failures)
 
 These items were outside the **read-only** boundary and are recorded as `not-evaluated`; they
-must not be read as passing:
+must not be read as passing. **All three are now measured by the live probes in §9** — the
+readings there are the final ones:
 
 - `agy plugin install` acceptance of a package containing symlinks (including links escaping
   the package root) — assigned to `gap-agy-user-install-verify` (staging dereference) and the
-  live probes.
+  live probes. *Status: real install in an isolated HOME succeeds with the staged copy
+  (§9.2).*
 - The spawn cwd of a plugin-level vs user-level MCP server — assigned to
-  `gap-agy-live-probes` (JSON-RPC handshake + cwd measurement).
+  `gap-agy-live-probes` (JSON-RPC handshake + cwd measurement). *Status: a user-level server
+  spawns with cwd = the session workspace (§9.2).*
 - Live slash-command/skill expansion in a real session (validate reports loader rules but the
   runtime expansion record is a live-probe reading) — assigned to `gap-agy-live-probes`.
+  *Status: both the declared representative skill and the positive control produced
+  `expanded slash command "…" (skill)` records (§9.1).*
 
 ---
 
@@ -447,3 +455,116 @@ scoped gate: gap-agy-readonly-measurement-spike declares no test file in ## Touc
 $ echo $?
 0
 ```
+
+---
+
+## 9. Live probe readings (`gap-agy-live-probes`, 2026-12-08)
+
+Two repeatable probes turn §2–§4 and §7's open items into machine readings. Both are
+three-valued and always exit `3` (`not-evaluated`) rather than `0` on doubt:
+
+- `plugin/scripts/agy-compat-probe.ts` — static skill readings from `plugin/hosts.json` +
+  real print-mode slash-command expansion (representative skill **and** a synthesized positive
+  control, so "no expansion line" cannot be confused with "the instrument is broken").
+- `plugin/scripts/agy-mcp-path-probe.ts` — project-scoped candidate consumption, user-level
+  config path, user-level server spawn cwd, and the archguard JSON-RPC handshake.
+
+All readings below are from this host's real `agy` 1.5.25 at
+`/home/yale/.local/bin/agy`, not from the fake-`agy` unit fixtures.
+
+### 9.1 Compat probe — exit 0, verdict `compatible`
+
+```console
+$ node --experimental-strip-types plugin/scripts/agy-compat-probe.ts --json
+# verdict: compatible · exitCode: 0
+```
+
+Version and static readings (from `plugin/hosts.json` `portableSkills`; body limit 24000):
+
+| skill | present | bodyBytes | withinBodyLimit | verdict |
+|---|---|---:|---|---|
+| `arch-layer-review` | true | 19853 | true | compatible |
+| `project-semantics-discovery` | true | 3863 | true | compatible |
+
+Live expansion record (both lines were read back from agy's own `--log-file`):
+
+```text
+printmode.go:965] Print mode: expanded slash command "arch-layer-review" (skill)
+printmode.go:965] Print mode: expanded slash command "archguard-probe-control" (skill)
+```
+
+The live eval ran in a temporary fixture workspace
+(`/tmp/archguard-agy-compat-probe-x5iXin`, removed afterwards; the user's workspace was never
+the cwd). Representative argv, recorded verbatim in the report:
+
+```text
+--output-format json --print-timeout 120s --sandbox \
+  --log-file /tmp/archguard-agy-compat-probe-x5iXin/logs/arch-layer-review.log \
+  --dangerously-skip-permissions \
+  "-p=/arch-layer-review Reply with the single token OK and nothing else."
+```
+
+The positive control differs only in the skill name and log file. `--model` is absent by
+construction (agy selects the model). Negative arm: without agy on PATH the same command exits
+`3` with `verdict: "not-evaluated"` and `agy.available: false`.
+
+### 9.2 MCP path probe — exit 0, verdict `compatible`
+
+The user-level registration was produced by the real installer in an isolated HOME (the
+user's real `~/.gemini` was not modified):
+
+```console
+$ HOME=/tmp/agy-live-real-gmLzPw/home bash scripts/install-agy-user-scope.sh \
+    --archguard-root <archguard checkout>
+# skills=2 (agy raw), mcpServers=1 (agy raw)
+
+$ node --experimental-strip-types plugin/scripts/agy-mcp-path-probe.ts \
+    --project /tmp/agy-live-real-gmLzPw/ws --cwd /tmp/agy-live-real-gmLzPw/ws \
+    --home /tmp/agy-live-real-gmLzPw/home --json
+# verdict: compatible · exitCode: 0
+```
+
+Readings:
+
+- **User-level config path:** `/tmp/agy-live-real-gmLzPw/home/.gemini/config/mcp_config.json`,
+  readable, `serverNames: ["archguard"]`, configured as
+  `node /data/home/yale/work/archguard/dist/cli/index.js mcp` (entry exists).
+- **Project-scoped candidates ignored:** the fixture contained `.mcp.json`
+  (`probe-dot-mcp-json`) and `.agents/mcp_config.json`
+  (`probe-dot-agents-mcp-config`). `agy mcp list` listed only `archguard`; neither probe
+  server appeared — `consumed: false`. This re-confirms §3.1 on 1.5.25.
+- **User-level spawn cwd:** measured with a recorder server registered in an isolated HOME.
+  agy spawned it with `cwd = /tmp/agy-live-real-gmLzPw/ws` — the **session workspace**, not the
+  plugin install directory. agy argv for the measurement:
+
+  ```text
+  --output-format json --print-timeout 60s \
+    --log-file /tmp/archguard-agy-mcp-cwd-dGs6EF/agy.log \
+    --dangerously-skip-permissions \
+    "-p=Reply with the single token OK and nothing else."
+  ```
+
+- **archguard handshake:** spawned `node /data/home/yale/work/archguard/dist/cli/index.js mcp`
+  with cwd = the session workspace.
+
+  | step | reading |
+  |---|---|
+  | `server/discover` | error `-32601` (Method not found) → fallback to `initialize` |
+  | `initialize` | protocolVersion `2025-06-18`, serverInfo `{name: "archguard", version: "1.0.0"}` |
+  | `notifications/initialized` | sent |
+  | `tools/list` | 38 tools, `hasArchguardTool: true` |
+
+Negative arm: without agy on PATH the probe exits `3` with `verdict: "not-evaluated"`
+(`agy.available: false`) — it never degrades to `0`.
+
+### 9.3 Test gate
+
+```console
+$ npx vitest run tests/unit/scripts/agy-probes.test.ts
+# 12 passed
+```
+
+The unit fixtures use a fake `agy` shim and throw-away HOMEs; they pin the negative arms
+(no expansion line → `incompatible`; auth failure / missing agy → `not-evaluated`; a 3-skill
+`hosts.json` fixture reports 3 and reds the oversized skill; project-scoped consumption and a
+spawn cwd outside the workspace → `incompatible`).
