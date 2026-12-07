@@ -55,3 +55,11 @@ extra:
 - tests/unit/scripts/release-workflow.test.ts
 - .github/workflows/release.yml
 - docs/user-guide/cli-usage.md
+
+## Blocker
+
+**2026-12-07T17:11:54.615Z — worker 未落地（exited-not-landed）**
+
+- 未落地原因：step=suite: suite red
+- run_id：wk-prod-anchor
+- session_id：1ddfa43d-163f-49fd-b76b-7fe564957ecb
