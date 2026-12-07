@@ -2,7 +2,7 @@
 id: gap-agy-user-install-verify
 title: agy 安装入口 install-agy-user-scope：staging 解引用+排除 node_modules + user-level
   MCP + strict-JSON/agy 原文回读 + 三值
-status: todo
+status: ready
 labels:
   - gap
   - agy
