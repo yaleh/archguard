@@ -202,7 +202,37 @@ Then prompt Codex in the same way and verify in the Codex TUI with `/mcp` (or
 agy reads neither Claude plugin manifests nor Codex TOML config. ArchGuard ships an
 independent agy plugin package at `plugin/agy/` (`@yalehwang/archguard-agy-plugin`)
 that carries `plugin.json`, `mcp_config.json`, and real copies of the two portable
-skills:
+skills. `scripts/install-agy-user-scope.sh` installs it repeatably and verifiably:
+it stages a `cp -RL` copy (symlinks dereferenced, `node_modules/` pruned), writes the
+resolved ArchGuard core entry into the staged `mcp_config.json`, runs
+`agy plugin install`, and registers the MCP server at **user scope**:
+
+```bash
+bash scripts/install-agy-user-scope.sh            # install + register + verify
+bash scripts/install-agy-user-scope.sh --dry-run  # print the commands; write nothing
+bash scripts/install-agy-user-scope.sh --verify   # judge an existing install
+bash scripts/install-agy-user-scope.sh --uninstall               # remove the plugin, keep the MCP registration
+bash scripts/install-agy-user-scope.sh --uninstall --unregister  # also remove the registration
+```
+
+User scope is required: a plugin-level `mcp_config.json` validates, but the server
+spawns with cwd set to the install directory and therefore cannot see the session
+workspace. The installer also re-reads the installed copy with strict `JSON.parse`
+(agy tolerates `//` comments while silently dropping the declaration) and takes the
+skill / MCP counts from `agy plugin list` itself, never from its own summary. Verify
+in an agy session with:
+
+```bash
+agy plugin list   # archguard (enabled, <version>): 2 skills, 1 MCP server
+agy mcp list      # archguard  stdio  enabled  node <archguard>/dist/cli/index.js mcp
+```
+
+Exit codes: `0` all readings pass, `1` a reading is inconsistent, `2` usage error,
+`3` cannot evaluate (agy missing, install directory unreadable, core entry
+unresolvable).
+
+Manual alternative (requires a tarball; a source-directory install copies
+`node_modules/` verbatim):
 
 ```bash
 npm pack plugin/agy
