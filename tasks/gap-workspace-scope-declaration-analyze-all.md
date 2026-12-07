@@ -31,15 +31,30 @@ extra:
 
 ## AC
 
-- [ ] `analyze --all` 与 `--from-workspace` 读取 `<projectRoot>/.archguard/scopes.json` 并按声明逐 scope 分析；`npx vitest run tests/unit/cli/commands/analyze.test.ts` exit 0，新增用例在临时夹具（声明 2 个 scope，各含 .ts）上断言两个 scope 都有输出且 exit 0
-- [ ] 声明缺失时 exit 2，stderr 含 `CAUSE=no-workspace-scope-declaration` 和期望路径；`--all` 与 `-s` 同时出现时 exit 2，stderr 含 `CAUSE=conflicting-source-selection`
-- [ ] 声明中某条 `sources` 指向不存在目录时 exit 2，stderr 含 `CAUSE=scope-source-missing` 且点名 scope 名与路径；同一声明里其余 scope 不被静默当成根分析
-- [ ] 默认行为负对照：不传 `--all` 时，`tests/unit/cli/analyze/run-analysis.test.ts` 与 `tests/unit/cli/utils/default-scope-planner.test.ts` 现有用例不改动仍通过；`git diff` 不改变无 flag 路径的 scope 选择结果
-- [ ] 声明文件形状与语义写进 `docs/user-guide/configuration.md`（含 `sources` 相对根、重复 name 报错、fail-closed 两种 CAUSE）；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-workspace-scope-declaration-analyze-all` 通过
+- [x] `analyze --all` 与 `--from-workspace` 读取 `<projectRoot>/.archguard/scopes.json` 并按声明逐 scope 分析；`npx vitest run tests/unit/cli/commands/analyze.test.ts` exit 0，新增用例在临时夹具（声明 2 个 scope，各含 .ts）上断言两个 scope 都有输出且 exit 0
+- [x] 声明缺失时 exit 2，stderr 含 `CAUSE=no-workspace-scope-declaration` 和期望路径；`--all` 与 `-s` 同时出现时 exit 2，stderr 含 `CAUSE=conflicting-source-selection`
+- [x] 声明中某条 `sources` 指向不存在目录时 exit 2，stderr 含 `CAUSE=scope-source-missing` 且点名 scope 名与路径；同一声明里其余 scope 不被静默当成根分析
+- [x] 默认行为负对照：不传 `--all` 时，`tests/unit/cli/analyze/run-analysis.test.ts` 与 `tests/unit/cli/utils/default-scope-planner.test.ts` 现有用例不改动仍通过；`git diff` 不改变无 flag 路径的 scope 选择结果
+- [x] 声明文件形状与语义写进 `docs/user-guide/configuration.md`（含 `sources` 相对根、重复 name 报错、fail-closed 两种 CAUSE）；`npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-workspace-scope-declaration-analyze-all` 通过
 
 ## DoD
 
 不是「单测覆盖了 flag」。要造一个真实的消费者形状夹具：根下两个子包 + `.archguard/scopes.json` 声明它们，跑 `node dist/cli/index.js analyze --all` 后每个 scope 都产出可读的 query/diagram 产物并 exit 0；删掉声明文件再跑，必须 exit 2 并输出 `CAUSE=no-workspace-scope-declaration`；把一条 `sources` 改成不存在的目录再跑，必须 exit 2 并输出 `CAUSE=scope-source-missing scope=<name>`。最后对同一夹具跑一次不带 `--all` 的 analyze，确认默认路径读数不变（负对照）。
+
+### DoD evidence (2026-12-08)
+
+Fixture `/tmp/archguard-dod-workspace-scopes`: `pkg-a/src/a.ts`, `pkg-b/src/b.ts`, `.archguard/scopes.json` declaring both.
+
+- `node dist/cli/index.js analyze --all` → exit 0; diagrams for `pkg-a/overview/package`, `pkg-a/class/all-classes`, `pkg-b/overview/package`, `pkg-b/class/all-classes` (.mmd/.svg/.png); query scopes `manifest.json` lists both sources, `c42a0d25` primary (pkg-a) + `914d87e7` secondary (pkg-b), each with `arch.json`/`arch-index.json`.
+- `analyze --from-workspace` → exit 0, same artifacts.
+- delete `.archguard/scopes.json` → exit 2, stderr: `[analyze] CAUSE=no-workspace-scope-declaration path=/tmp/archguard-dod-workspace-scopes/.archguard/scopes.json`.
+- `pkg-b` source → `pkg-b/does-not-exist` → exit 2, stderr: `[analyze] CAUSE=scope-source-missing scope=pkg-b path=pkg-b/does-not-exist`.
+- `analyze --all -s pkg-a/src` → exit 2, stderr: `[analyze] CAUSE=conflicting-source-selection selection=--all+--sources`.
+- Negative control: default `analyze` (no flag) on the same tree with vs. without `.archguard/scopes.json` → identical `diagram-manifest.json` (names/outputs) and identical query scope selection (root primary) — `IDENTICAL=true`.
+
+## ADR-007 暗轴记录
+
+- 该轴仍暗,理由:本任务只新增 analyze --all 的声明读取面、文档契约与测试，未改变被分析项目的分层/依赖图结构，L_D/L_G 无可测增量可记。
 
 ## Touches
 
@@ -48,5 +63,6 @@ extra:
 - src/cli/analyze/run-analysis.ts
 - src/cli/utils/default-scope-planner.ts
 - src/types/config-global.ts
+- src/types/config-cli.ts
 - tests/unit/cli/commands/analyze.test.ts
 - docs/user-guide/configuration.md
