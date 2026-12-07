@@ -20,7 +20,7 @@ import { ErrorHandler } from '../errors/index.js';
 import type { Config } from '../config-loader.js';
 import type { CLIOptions, OutputFormat } from '../../types/config.js';
 import type { DiagramResult } from '../processors/diagram-processor.js';
-import { runAnalysis } from '../analyze/run-analysis.js';
+import { runAnalysis, WorkspaceScopeError } from '../analyze/run-analysis.js';
 import { runArchHealth, printArchHealth } from '../analyze/arch-health.js';
 import { loadSnapshots, resolveCommitSha } from '@/analysis/snapshot-store.js';
 import { computeDirectionHint } from '@/analysis/gim/direction-hint.js';
@@ -116,6 +116,11 @@ export function createAnalyzeCommand(): Command {
         '-s, --sources <paths...>',
         'Source directories (auto-detects project structure, generates multi-diagram)'
       )
+      .option(
+        '--all',
+        'Analyze every scope declared in <projectRoot>/.archguard/scopes.json (fail-closed when absent)'
+      )
+      .option('--from-workspace', 'Alias for --all')
       .option(
         '--lang <language>',
         'Language plugin: typescript|go|java|python|cpp|kotlin (default: auto-detect)'
@@ -302,6 +307,12 @@ export async function analyzeCommandHandler(cliOptions: CLIOptions): Promise<voi
     }
     process.exit(result.hasDiagramFailures ? 1 : 0);
   } catch (error) {
+    // Workspace-scope declaration failures are caller-actionable and must be
+    // mechanically readable: exit 2, one `CAUSE=<code> <detail>` line on stderr.
+    if (error instanceof WorkspaceScopeError) {
+      console.error(`[analyze] CAUSE=${error.code}${error.detail ? ` ${error.detail}` : ''}`);
+      process.exit(2);
+    }
     progress.fail('Analysis failed');
     const errorHandler = new ErrorHandler({ verbose: cliOptions.verbose || false });
     console.error(errorHandler.format(error));

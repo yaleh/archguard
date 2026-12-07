@@ -56,3 +56,22 @@ export interface GlobalConfig {
 export interface ArchGuardConfig extends GlobalConfig {
   diagrams: DiagramConfig[];
 }
+
+/**
+ * One analysis scope declared in `<projectRoot>/.archguard/scopes.json`.
+ *
+ * `sources` are resolved relative to the project root that contains the
+ * declaration file; `name` labels the scope and namespaces its diagrams.
+ */
+export interface WorkspaceScopeDeclarationEntry {
+  name: string;
+  sources: string[];
+}
+
+/**
+ * Shape of `<projectRoot>/.archguard/scopes.json`, consumed by
+ * `analyze --all` / `analyze --from-workspace`.
+ */
+export interface WorkspaceScopeDeclaration {
+  scopes: WorkspaceScopeDeclarationEntry[];
+}

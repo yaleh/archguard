@@ -17,7 +17,12 @@ import {
   mergeManifest,
   cleanStaleDiagrams,
 } from '../cache/diagram-manifest.js';
-import { normalizeToDiagrams } from './normalize-to-diagrams.js';
+import { filterByLevels, normalizeToDiagrams } from './normalize-to-diagrams.js';
+import {
+  WorkspaceScopeError,
+  loadWorkspaceScopeDeclaration,
+  planWorkspaceScopeDiagrams,
+} from '../utils/default-scope-planner.js';
 import type { DiagramResult } from '../processors/diagram-processor.js';
 import { TestAnalyzer } from '@/analysis/test-analyzer.js';
 import { writeTestOutput } from '../utils/test-output-writer.js';
@@ -48,6 +53,15 @@ import { computeArchHealth } from './arch-health.js';
 import type { ArchHealthOutcome } from './arch-health.js';
 import { DEFAULT_EXCLUDE_PATTERNS } from '../utils/default-excludes.js';
 import { realpathOrSelf } from '../processors/arch-json-utils.js';
+
+// Re-exported for the CLI handler (named CAUSE → exit 2) and for tests.
+export {
+  WorkspaceScopeError,
+  loadWorkspaceScopeDeclaration,
+  planWorkspaceScopeDiagrams,
+  workspaceScopeDeclarationPath,
+} from '../utils/default-scope-planner.js';
+export type { WorkspaceScopeErrorCode } from '../utils/default-scope-planner.js';
 
 /**
  * Load and initialize the plugin for a language, injecting the parser backend
@@ -150,6 +164,30 @@ function isPartialRun(cliOptions: Partial<CLIOptions>): boolean {
   return hasLevelFilter || hasSourceOverride;
 }
 
+/**
+ * True when the run should select its scopes from
+ * `<projectRoot>/.archguard/scopes.json` (`analyze --all` /
+ * `analyze --from-workspace`).
+ */
+export function isWorkspaceScopeAll(cliOptions: Partial<CLIOptions>): boolean {
+  return cliOptions.all === true || cliOptions.fromWorkspace === true;
+}
+
+/**
+ * `--all` owns source selection. Combining it with `-s/--sources` or
+ * `--config` would silently merge two source trees, so it is rejected with a
+ * named `conflicting-source-selection` error instead.
+ */
+export function assertNoConflictingWorkspaceScopeSelection(cliOptions: Partial<CLIOptions>): void {
+  if (!isWorkspaceScopeAll(cliOptions)) return;
+  if (Array.isArray(cliOptions.sources) && cliOptions.sources.length > 0) {
+    throw new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--sources');
+  }
+  if (cliOptions.config) {
+    throw new WorkspaceScopeError('conflicting-source-selection', 'selection=--all+--config');
+  }
+}
+
 /** TypeScript extensions scanned for the advisory coverage check. */
 const SOURCE_SCAN_EXTENSIONS = 'ts,tsx';
 
@@ -233,6 +271,11 @@ function collectDiagramOutputs(results: DiagramResult[]): Record<string, string[
 
 export async function runAnalysis(options: RunAnalysisOptions): Promise<RunAnalysisResult> {
   const { sessionRoot, workDir, cliOptions, reporter } = options;
+  const workspaceAll = isWorkspaceScopeAll(cliOptions);
+  if (workspaceAll) {
+    // Fail before any config/diagram work so the caller gets a clean exit 2.
+    assertNoConflictingWorkspaceScopeSelection(cliOptions);
+  }
   reporter.start('Loading configuration...');
 
   const configLoader = new ConfigLoader(sessionRoot);
@@ -244,12 +287,31 @@ export async function runAnalysis(options: RunAnalysisOptions): Promise<RunAnaly
   reporter.succeed('Configuration loaded');
 
   const warnings: string[] = [];
-  const selectedDiagrams = (
-    await normalizeToDiagrams(config, cliOptions as CLIOptions, sessionRoot, (message) => {
-      warnings.push(message);
-      reporter.warn(message);
-    })
-  ).map((diagram) => ({
+  let plannedDiagrams: DiagramConfig[];
+  if (workspaceAll) {
+    // `--all` reads only the workspace declaration: no config.diagrams, no
+    // recursive discovery, no guessing. Validation (missing file / missing
+    // source) throws a named WorkspaceScopeError before any analysis starts.
+    const declaration = await loadWorkspaceScopeDeclaration(sessionRoot);
+    plannedDiagrams = filterByLevels(
+      await planWorkspaceScopeDiagrams(declaration, sessionRoot, {
+        formats: cliOptions.formats,
+        exclude: cliOptions.exclude,
+      }),
+      cliOptions.diagrams
+    );
+  } else {
+    plannedDiagrams = await normalizeToDiagrams(
+      config,
+      cliOptions as CLIOptions,
+      sessionRoot,
+      (message) => {
+        warnings.push(message);
+        reporter.warn(message);
+      }
+    );
+  }
+  const selectedDiagrams = plannedDiagrams.map((diagram) => ({
     ...diagram,
     sources: diagram.sources.map((source) => path.resolve(sessionRoot, source)),
   }));
