@@ -1,6 +1,7 @@
 ---
 id: gap-agy-plugin-package
-title: agy 安装包 plugin/agy：两个 canonical skill + mcp_config + plugin.json（按 spike 结构决定）
+title: agy 安装包 plugin/agy：两个 canonical skill + strict-JSON mcp_config +
+  plugin.json（按 spike 结构决定）
 status: todo
 labels:
   - gap
@@ -21,23 +22,24 @@ depends_on:
 已定的约束：
 - portable skill 只带 `plugin/skills/` 的两个：`arch-layer-review`、`project-semantics-discovery`；`.claude/skills/` 里的 4 个不移植。
 - 目录名必须与 SKILL.md 的 `name:` 一致（agy `--strict` 规则），不采用 Codex 的 `init → quay-init` 式改名。
-- 不新增第三份 skill 副本：要么 symlink 到 `plugin/skills/`，要么由安装步骤从单一源生成；具体形式以 spike 的实测为准。
+- **不新增第三份独立 skill 副本**。注意分发通道差异：quay 的 agy 包从包含 `plugin/skills` 的整棵插件树发布，所以可以用 symlink；archguard 的 agy 包是独立 npm 包，`plugin/skills` 不在包内，symlink 会逃逸包根并被 `agy plugin install` 拒绝。因此默认提交**真实副本**，由 parity 检查钉住与 `plugin/skills/<name>/SKILL.md` 的 SHA256 一致；是否可用 symlink 以 spike 实测为准。
+- `plugin/agy/mcp_config.json` 必须是 strict JSON：不带 `//` 或 `/* */` 注释。agy 的 validator 接受注释，但 installer 按 strict JSON 读并静默丢弃声明后仍 exit 0——这正是 quay 的 I1 事故。
 
 <!-- dedup-ref -->
-`gap-agy-readonly-measurement-spike` 产出测量与结构决定；本任务只落地包。安装器在 `gap-agy-user-install-verify`；发布在 `gap-agy-release-carriers`。
+`gap-agy-readonly-measurement-spike` 产出测量与结构决定；本任务只落地包。安装器在 `gap-agy-user-install-verify`；发布在 `gap-agy-release-carriers`；三宿主 parity 在 `gap-host-contract-single-source`。
 
 ## AC
 
-- [ ] `plugin/agy/plugin.json` 存在，声明 `name`（archguard）与 `version`，其余字段按 spike 的 `## 包结构决定`；在装有 agy 的机器上运行 `agy plugin validate --strict plugin/agy`，记录 agy 版本与 exit 0
+- [ ] `plugin/agy/plugin.json` 存在，声明 `name`（archguard）与 `version`（versionless 在 agy `--strict` 下是失败），其余字段按 spike 的 `## 包结构决定`；在装有 agy 的机器上运行 `agy plugin validate --strict plugin/agy`，记录 agy 版本与 exit 0
 - [ ] `plugin/agy/skills/` 恰好包含 `arch-layer-review` 与 `project-semantics-discovery` 两个目录，目录名与各自 SKILL.md 的 `name:` 相等；`npx vitest run tests/unit/scripts/agy-plugin-package.test.ts` exit 0，新增用例断言名称集合、每个 body ≤ 24000 字节
-- [ ] skill 单一源：测试断言 `plugin/agy/skills/<name>/SKILL.md` 与 `plugin/skills/<name>/SKILL.md` 要么是同一 symlink 目标，要么字节 SHA 相同；仓库里不存在第三份独立副本
-- [ ] `plugin/agy/mcp_config.json` 存在且是合法 JSON，按 spike 实测的 user-level 兼容形态声明 archguard stdio server（`node` + 运行入口）；测试断言 server 名为 `archguard` 且 args 非空
+- [ ] skill 单一源：测试断言 `plugin/agy/skills/<name>/SKILL.md` 与 `plugin/skills/<name>/SKILL.md` 字节 SHA256 相同；若采用 symlink，`readlink -f` 必须指向 `plugin/skills/<name>` 且不得逃逸包根；仓库里不存在第三份独立副本
+- [ ] `plugin/agy/mcp_config.json` 用 `JSON.parse` 可解析（含注释即失败），并按 spike 实测的 user-level 兼容形态声明 archguard stdio server；测试断言 server 名为 `archguard`、args 非空、文件不含 `//` 与 `/*` 注释标记
 - [ ] `docs/user-guide/mcp-usage.md` 增加 agy 一节：安装前置、skill 集合、**user-level 注册是必需的**（plugin-level server 的 cwd 是插件目录，archguard 会分析错目录）、以及 `agy mcp list` 的自查命令
 - [ ] `npm run type-check` exit 0，`bash scripts/test.sh --for-task gap-agy-plugin-package` 通过
 
 ## DoD
 
-不是「文件存在」就算完成。要在本机真实 agy 上运行 `agy plugin validate --strict plugin/agy` 并记录版本与退出码；用 `find plugin/agy/skills -name SKILL.md` 证明恰好两个 skill；用 `sha256sum` 或 `readlink -f` 证明包内 skill 与 `plugin/skills/` 同源；`agy mcp list` 证明当前没有 archguard 注册（安装前基线），为后续安装任务留出可比较的读数。若 agy 缺失或未登录，记录 not-evaluated，不把该项写成通过。
+不是「文件存在」就算完成。要在本机真实 agy 上运行 `agy plugin validate --strict plugin/agy` 并记录版本与退出码；用 `find plugin/agy/skills -name SKILL.md` 证明恰好两个 skill；用 `sha256sum` 证明包内 skill 与 `plugin/skills/` 同源；用 `node -e "JSON.parse(...)"` 证明 `mcp_config.json` 是 strict JSON；`agy mcp list` 证明当前没有 archguard 注册（安装前基线）。若 agy 缺失或未登录，记录 not-evaluated，不把该项写成通过。
 
 ## Touches
 
