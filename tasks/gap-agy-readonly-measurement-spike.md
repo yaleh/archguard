@@ -1,7 +1,7 @@
 ---
 id: gap-agy-readonly-measurement-spike
 title: agy 1.5.25 只读测量 spike：strict validate / skill body 上限 / MCP 配置位置，并产出包结构决定
-status: todo
+status: ready
 labels:
   - gap
   - agy
