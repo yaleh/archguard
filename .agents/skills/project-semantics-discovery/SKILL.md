@@ -80,3 +80,13 @@ After writing semantics:
    - FIM hints
 
 If validation fails, fix the semantics file rather than weakening the schema.
+
+## Host mapping
+
+This skill ships to all three ArchGuard hosts with the same body; only the invocation surface differs.
+
+- `claude` — delivered by the Claude Code plugin (`plugin/skills/project-semantics-discovery/SKILL.md`, npm `@yalehwang/archguard-claude-plugin`); invoke the skill by name in a Claude Code session after `claude plugin install archguard@archguard`.
+- `codex` — shipped through the workspace discovery copy (`.agents/skills/project-semantics-discovery/SKILL.md`); reference the skill by name in a Codex session after `bash scripts/install-codex-user-scope.sh` registers the archguard MCP server.
+- `agy` — delivered by the agy plugin package (`plugin/agy/skills/project-semantics-discovery/SKILL.md`, npm `@yalehwang/archguard-agy-plugin`); invoke `/project-semantics-discovery` in an agy session after `agy plugin install <tarball>`.
+
+The canonical body is `.agents/skills/project-semantics-discovery/SKILL.md`; the `plugin/skills` and `plugin/agy/skills` copies must stay byte-identical, and `scripts/check-host-parity.ts` (wired before vitest in `scripts/test.sh`) fails on drift or when this section omits a declared host.

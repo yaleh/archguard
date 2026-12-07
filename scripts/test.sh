@@ -114,6 +114,14 @@ if [ -n "$SCOPED_TASK" ]; then
   fi
 fi
 
+# Host delivery parity — `plugin/hosts.json` is the single source of truth for the three
+# hosts (claude / codex / agy). A drift between the declared hosts, the packaged skills
+# (presence, directory name vs frontmatter `name:`, body byte cap, `## Host mapping` host
+# coverage, MCP declaration file), or the canonical `.agents/skills` ↔ `plugin/skills`
+# copies fails the suite — and every scoped gate — before vitest starts.
+# Exit 1 = parity violation, exit 3 = hosts.json unreadable; `set -e` propagates either.
+node --experimental-strip-types scripts/check-host-parity.ts
+
 if [ "$PERF" = 1 ]; then
   if [ ${#FILES[@]} -gt 0 ]; then
     mapfile -t FILES < <(printf '%s\n' "${FILES[@]}" | awk '!seen[$0]++')

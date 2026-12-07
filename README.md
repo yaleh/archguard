@@ -197,6 +197,38 @@ codex mcp add archguard -- archguard mcp
 Then prompt Codex in the same way and verify in the Codex TUI with `/mcp` (or
 `codex mcp list`). The same MCP tools are available.
 
+### Using with agy
+
+agy reads neither Claude plugin manifests nor Codex TOML config. ArchGuard ships an
+independent agy plugin package at `plugin/agy/` (`@yalehwang/archguard-agy-plugin`)
+that carries `plugin.json`, `mcp_config.json`, and real copies of the two portable
+skills:
+
+```bash
+npm pack plugin/agy
+agy plugin install <the resulting .tgz>
+agy plugin list   # verify: archguard (2 skills, 1 MCP server)
+```
+
+agy caps a loaded skill body at 24000 bytes (above that it truncates and warns), so
+the package pins the limit. Its MCP registration must be **user-level**: a
+plugin-level `mcp_config.json` validates, but the server spawns with cwd set to the
+install directory and therefore cannot see the session workspace.
+
+#### One delivery contract for all three hosts
+
+`plugin/hosts.json` is the single declarative source for what each host receives: the
+three hosts (`claude`, `codex`, `agy`), the two portable skills, the four host-only
+`.claude/skills/` skills (with the reason each is not ported), and per-host
+`skills.delivery`, `mcp.kind`, `mcp.declaration`, `userInstall`, and `verify`.
+`scripts/check-host-parity.ts` is read-only and three-valued (exit `0` / `1` / `3`); it
+checks every host package against that contract — skill presence, directory name vs
+frontmatter `name:`, body bytes, `## Host mapping` coverage of all three hosts, and MCP
+declaration presence — and pins `.agents/skills/<name>/SKILL.md` byte-for-byte to
+`plugin/skills/<name>/SKILL.md` (agy copies equal by SHA, or a symlink resolving to the
+canonical directory). `scripts/test.sh` runs the checker before vitest, so drift reds
+the full suite and every scoped gate.
+
 ### Analyzing an External Project
 
 Point archguard at any project path — no configuration file needed:
