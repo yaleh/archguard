@@ -12,6 +12,7 @@ import { createMcpCommand } from './commands/mcp.js';
 import { createDiffCommand } from './commands/diff.js';
 import { createCheckCommand } from './commands/check.js';
 import { createSliceDeltaCommand } from './commands/slice-delta.js';
+import { createDoctorCommand } from './commands/doctor.js';
 import { createRequire } from 'module';
 
 // Read package.json for version
@@ -38,6 +39,7 @@ export function createCLI(): Command {
   program.addCommand(createDiffCommand());
   program.addCommand(createCheckCommand());
   program.addCommand(createSliceDeltaCommand());
+  program.addCommand(createDoctorCommand());
 
   return program;
 }
