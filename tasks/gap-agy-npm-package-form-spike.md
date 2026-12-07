@@ -2,7 +2,7 @@
 id: gap-agy-npm-package-form-spike
 title: agy npm 形态包根测量：package.json / node_modules / tarball 对 validate 与 install
   的影响（T1–T5）
-status: ready
+status: done
 labels:
   - gap
   - agy
