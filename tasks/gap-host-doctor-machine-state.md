@@ -1,7 +1,7 @@
 ---
 id: gap-host-doctor-machine-state
 title: 三宿主机器态 doctor（独立脚本）：claude/codex/agy 的 compatible/incompatible/not-evaluated 读数
-status: todo
+status: ready
 labels:
   - gap
   - host
