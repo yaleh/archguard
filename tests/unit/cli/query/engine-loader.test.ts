@@ -3,10 +3,20 @@ import fs from 'fs-extra';
 import path from 'path';
 import crypto from 'crypto';
 import os from 'os';
+import { fileURLToPath } from 'node:url';
 import { resolveScope, loadEngine, readManifest } from '@/cli/query/engine-loader.js';
 import { buildArchIndex } from '@/cli/query/arch-index-builder.js';
 import type { QueryManifest, QueryScopeEntry } from '@/cli/query/query-manifest.js';
 import type { ArchJSON } from '@/types/index.js';
+import {
+  QUERY_SCOPE_RESOLUTION_CONTRACT_FIELDS,
+  computeStaleness,
+  resolveScope as resolveScopeFromEntry,
+  type ResolvedScopeInfo,
+  type ScopeResolutionContract,
+  type StalenessInfo,
+  type StalenessStatus,
+} from '@/index.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -351,5 +361,168 @@ describe('loadEngine scope metadata', () => {
     expect(manifest.version).toBe('1.0');
     expect(manifest.scopes.map((s) => s.key)).toEqual(['scope-1', 'scope-2']);
     expect(manifest.scopes.every((s) => !('parentScopeKey' in s))).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Published query scope resolution contract
+//
+// The contract page documents the fields downstream consumers may read. These
+// cases parse its machine-readable block and compare it field-for-field with
+// the type exported from the package entry point, so a field that exists only
+// in prose (the original `staleScope` bug) turns this suite red.
+// ---------------------------------------------------------------------------
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const CONTRACT_PAGE = path.resolve(
+  HERE,
+  '..',
+  '..',
+  '..',
+  '..',
+  'docs',
+  'user-guide',
+  'query-scope-contract.md'
+);
+
+const CONTRACT_BLOCK_BEGIN = '<!-- scope-resolution-contract:begin -->';
+const CONTRACT_BLOCK_END = '<!-- scope-resolution-contract:end -->';
+
+/** Top-level contract field names, derived from the exported runtime map. */
+const CONTRACT_FIELD_NAMES = Object.keys(QUERY_SCOPE_RESOLUTION_CONTRACT_FIELDS);
+
+interface ContractFieldBlock {
+  /** Unindented fields, in document order. */
+  topLevel: string[];
+  /** Indented children per top-level field. */
+  nested: Record<string, string[]>;
+  /** Dotted paths of fields marked optional (`name?:`). */
+  optional: string[];
+}
+
+/** Parse the machine-readable field block out of the contract page. */
+function extractContractFieldBlock(markdown: string): ContractFieldBlock {
+  const start = markdown.indexOf(CONTRACT_BLOCK_BEGIN);
+  const end = markdown.indexOf(CONTRACT_BLOCK_END);
+  if (start < 0 || end < 0 || end <= start) {
+    throw new Error(
+      `contract field block markers (${CONTRACT_BLOCK_BEGIN} … ${CONTRACT_BLOCK_END}) are missing or out of order`
+    );
+  }
+  const block: ContractFieldBlock = { topLevel: [], nested: {}, optional: [] };
+  let parent: string | undefined;
+  for (const raw of markdown.slice(start + CONTRACT_BLOCK_BEGIN.length, end).split('\n')) {
+    const top = /^([A-Za-z_][A-Za-z0-9_]*):/.exec(raw);
+    if (top) {
+      parent = top[1];
+      block.topLevel.push(parent);
+      block.nested[parent] = [];
+      continue;
+    }
+    const child = /^\s+([A-Za-z_][A-Za-z0-9_]*)(\?)?:/.exec(raw);
+    if (child && parent) {
+      block.nested[parent].push(child[1]);
+      if (child[2]) block.optional.push(`${parent}.${child[1]}`);
+    }
+  }
+  return block;
+}
+
+/**
+ * Field-for-field comparison: `documented` is the field block, `typed` is the
+ * exported contract's property list. Any field on either side that the other
+ * lacks makes `ok` false.
+ */
+function compareContractFields(
+  documented: readonly string[],
+  typed: readonly string[]
+): { ok: boolean; missingFromDoc: string[]; undocumented: string[] } {
+  const documentedSet = new Set(documented);
+  const typedSet = new Set(typed);
+  const missingFromDoc = typed.filter((field) => !documentedSet.has(field));
+  const undocumented = documented.filter((field) => !typedSet.has(field));
+  return {
+    ok:
+      missingFromDoc.length === 0 &&
+      undocumented.length === 0 &&
+      documented.length === typed.length,
+    missingFromDoc,
+    undocumented,
+  };
+}
+
+/** Project the runtime scope metadata onto the published contract. */
+function toContract(info: ResolvedScopeInfo): ScopeResolutionContract | undefined {
+  if (!info.staleness) return undefined;
+  return {
+    scopeKey: info.scopeKey,
+    generatedAt: info.generatedAt,
+    staleness: info.staleness,
+  };
+}
+
+describe('query scope resolution contract', () => {
+  it('exposes scopeKey as an alias of key and a three-state staleness verdict', async () => {
+    await writeManifest([scope1, scope2]);
+    await writeScopeArchJson('scope-2', makeArchJson());
+
+    const ctx = await loadEngine(tmpDir, 'scope-2');
+
+    expect(ctx.scopeInfo.scopeKey).toBe('scope-2');
+    expect(ctx.scopeInfo.scopeKey).toBe(ctx.scopeInfo.key);
+
+    const status: StalenessStatus | undefined = ctx.scopeInfo.staleness?.status;
+    expect(['fresh', 'stale', 'not-checked']).toContain(status);
+
+    // The real result satisfies the published contract shape.
+    const contract = toContract(ctx.scopeInfo);
+    expect(contract).toBeDefined();
+    expect(contract?.scopeKey).toBe(ctx.scopeInfo.key);
+    expect(contract?.generatedAt).toBe(ctx.scopeInfo.generatedAt);
+    expect(contract?.staleness.status).toBe(status);
+  });
+
+  it('re-exports the resolution surface from the package entry point', () => {
+    expect(resolveScopeFromEntry).toBe(resolveScope);
+    const info: StalenessInfo = computeStaleness('2026-01-01T00:00:00.000Z', undefined);
+    expect(info.status).toBe('not-checked');
+    expect(CONTRACT_FIELD_NAMES).toEqual(['scopeKey', 'generatedAt', 'staleness']);
+    // Each entry maps the field to its own name, so a typo cannot hide here.
+    for (const [field, spelling] of Object.entries(QUERY_SCOPE_RESOLUTION_CONTRACT_FIELDS)) {
+      expect(spelling).toBe(field);
+    }
+  });
+
+  it('documents exactly the contract type fields, field-for-field', () => {
+    const markdown = fs.readFileSync(CONTRACT_PAGE, 'utf8');
+    const block = extractContractFieldBlock(markdown);
+
+    expect(block.topLevel).toEqual([...CONTRACT_FIELD_NAMES]);
+    expect(compareContractFields(block.topLevel, CONTRACT_FIELD_NAMES)).toEqual({
+      ok: true,
+      missingFromDoc: [],
+      undocumented: [],
+    });
+
+    // Nested staleness fields exist on StalenessInfo; `status` is the
+    // three-state verdict and `hint` is optional.
+    expect(block.nested.staleness).toEqual(['status', 'hint']);
+    expect(block.optional).toContain('staleness.hint');
+    expect(markdown).toContain('fresh | stale | not-checked');
+
+    // The page must state outright that the boolean field does not exist.
+    expect(markdown).toContain('不存在');
+    expect(markdown).toContain('staleScope');
+  });
+
+  it('negative control: a documented staleScope field turns the comparison red', () => {
+    const comparison = compareContractFields(
+      ['scopeKey', 'generatedAt', 'staleScope'],
+      CONTRACT_FIELD_NAMES
+    );
+
+    expect(comparison.ok).toBe(false);
+    expect(comparison.undocumented).toEqual(['staleScope']);
+    expect(comparison.missingFromDoc).toEqual(['staleness']);
   });
 });

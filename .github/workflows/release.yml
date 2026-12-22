@@ -37,6 +37,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Release precondition: the built dist must carry the key symbols the
+      # release announces. A missing symbol (exit 1, `doctor=missing-symbols`)
+      # reds this job, so `advance-master` never runs on an incomplete build.
+      - name: Verify built dist (doctor)
+        run: node dist/cli/index.js doctor --json
+
       - name: Run tests
         run: npm test
 
