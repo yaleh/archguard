@@ -1,7 +1,7 @@
 ---
 id: gap-implicit-scope-and-root-fan-readings
 title: implicit scope 回落显式标记 scopeResolution + (root) 包 fan 指标结构性归零（读数不可判读）
-status: todo
+status: ready
 labels:
   - gap
   - cli
