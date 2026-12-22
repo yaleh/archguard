@@ -5,6 +5,27 @@ All notable changes to ArchGuard will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.46] - 2026-12-22
+
+### Added
+- **Function signatures in ArchJSON** — TypeScript function entities now expose additive return-type,
+  async, object-literal, and returned-member metadata for factory/closure owners, including an explicit
+  completeness signal for partially recoverable member sets.
+- **agy npm package delivery** — Added the `@yalehwang/archguard-agy-plugin` package, release carriers,
+  tarball verification, and OIDC publishing workflow support for agy host installation.
+- **Three-host installation and diagnostics** — Added host parity checks, repeatable agy user-scope
+  installation/probes, and read-only three-valued host doctor output for Claude, Codex, and agy.
+
+### Changed
+- **Query scope freshness** — Unscoped queries now refuse a stale default snapshot and return explicit
+  scope/freshness metadata so consumers cannot silently render outdated architecture readings.
+- **Release validation** — Version carriers, plugin core pins, package payloads, and installed release
+  artifacts are checked fail-closed across all published packages.
+
+### Fixed
+- **Workspace analysis coverage** — Improved workspace-scope resolution and package fan-in/fan-out
+  readings for implicit scopes.
+
 ## [0.1.45] - 2026-11-06
 
 ### Changed
