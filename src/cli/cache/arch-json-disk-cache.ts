@@ -4,7 +4,7 @@ import { createHash } from 'crypto';
 import type { ArchJSON } from '@/types/index.js';
 import { canonicalizeArchJson } from '@/cli/utils/canonicalize-arch-json.js';
 
-export const CACHE_VERSION = '1.0.0';
+export const CACHE_VERSION = '1.1.0';
 
 interface CacheEntry {
   version: string;

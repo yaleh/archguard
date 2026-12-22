@@ -261,7 +261,7 @@ public:
         excludePatterns: [],
       });
 
-      expect(result.version).toBe('1.1');
+      expect(result.version).toBe('1.2');
       expect(result.language).toBe('cpp');
       expect(typeof result.timestamp).toBe('string');
     });
@@ -331,7 +331,7 @@ public:
     it('returns valid ArchJSON for single file', () => {
       const result = plugin.parseCode('class Bar {};', '/proj/src/bar.cpp');
 
-      expect(result.version).toBe('1.1');
+      expect(result.version).toBe('1.2');
       expect(result.language).toBe('cpp');
       expect(result.sourceFiles).toContain('/proj/src/bar.cpp');
     });

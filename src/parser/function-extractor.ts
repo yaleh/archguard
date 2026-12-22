@@ -13,6 +13,7 @@ import {
   type Identifier,
 } from 'ts-morph';
 import type { Entity, Member } from '@/types/index.js';
+import { extractFunctionSignature } from '@/parser/function-signature-extractor.js';
 
 /**
  * What a variable initializer may resolve to: an inline function, or (when a HOC
@@ -68,18 +69,23 @@ export class FunctionExtractor {
    * @returns Array of Entity objects with type 'function'
    */
   extract(sourceFile: SourceFile, relativeFilePath: string): Entity[] {
-    return this.collectEntitySources(sourceFile, relativeFilePath).map((source) => ({
-      id: source.id,
-      name: source.name,
-      type: 'function',
-      visibility: 'public',
-      members: this.extractParamsAsMembers(source.functionNode),
-      sourceLocation: {
-        file: relativeFilePath,
-        startLine: source.declarationNode.getStartLineNumber(),
-        endLine: source.declarationNode.getEndLineNumber(),
-      },
-    }));
+    return this.collectEntitySources(sourceFile, relativeFilePath).map((source) => {
+      const entity: Entity = {
+        id: source.id,
+        name: source.name,
+        type: 'function',
+        visibility: 'public',
+        members: this.extractParamsAsMembers(source.functionNode),
+        sourceLocation: {
+          file: relativeFilePath,
+          startLine: source.declarationNode.getStartLineNumber(),
+          endLine: source.declarationNode.getEndLineNumber(),
+        },
+      };
+      const signature = extractFunctionSignature(sourceFile, source.functionNode);
+      if (signature) entity.signature = signature;
+      return entity;
+    });
   }
 
   /**

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'fs-extra';
 import path from 'path';
 import os from 'os';
-import { ArchJsonDiskCache } from '@/cli/cache/arch-json-disk-cache.js';
+import { ArchJsonDiskCache, CACHE_VERSION } from '@/cli/cache/arch-json-disk-cache.js';
 import type { ArchJSON } from '@/types/index.js';
 
 describe('ArchJsonDiskCache', () => {
@@ -62,6 +62,78 @@ describe('ArchJsonDiskCache', () => {
     });
     const result = await cache.get(key);
     expect(result).toBeNull();
+  });
+
+  it('bumped CACHE_VERSION so pre-signature entries are rejected', async () => {
+    expect(CACHE_VERSION).toBe('1.1.0');
+
+    // An entry written before function signatures existed must not be reused:
+    // otherwise an unchanged file would silently lack `Entity.signature`.
+    const key = 'test-key-pre-signature';
+    const keyDir = path.join(cacheDir, key.slice(0, 2));
+    await fs.ensureDir(keyDir);
+    const signedArchJson: ArchJSON = {
+      ...mockArchJson,
+      entities: [
+        {
+          id: 'src/f.ts.create',
+          name: 'create',
+          type: 'function',
+          visibility: 'public',
+          members: [],
+          sourceLocation: { file: 'src/f.ts', startLine: 1, endLine: 3 },
+          signature: {
+            returnType: 'XService',
+            returnsObjectLiteral: true,
+            returnedMembers: [{ name: 'run', kind: 'method', type: 'void' }],
+            returnedMembersComplete: true,
+          },
+        },
+      ],
+    };
+    await fs.writeJson(path.join(keyDir, `${key}.json`), {
+      version: '1.0.0',
+      createdAt: new Date().toISOString(),
+      archJson: signedArchJson,
+    });
+
+    expect(await cache.get(key)).toBeNull();
+  });
+
+  it('preserves Entity.signature on entries written at the current version', async () => {
+    const signedArchJson: ArchJSON = {
+      ...mockArchJson,
+      entities: [
+        {
+          id: 'src/f.ts.create',
+          name: 'create',
+          type: 'function',
+          visibility: 'public',
+          members: [],
+          sourceLocation: { file: 'src/f.ts', startLine: 1, endLine: 3 },
+          signature: {
+            returnType: 'XService',
+            returnsObjectLiteral: true,
+            returnedMembers: [
+              { name: 'run', kind: 'method', type: 'void', parameters: [{ name: 'fast' }] },
+            ],
+            returnedMembersComplete: true,
+          },
+        },
+      ],
+    };
+
+    await cache.set('test-key-signed', signedArchJson);
+    const result = await cache.get('test-key-signed');
+
+    expect(result?.entities[0]?.signature).toEqual({
+      returnType: 'XService',
+      returnsObjectLiteral: true,
+      returnedMembers: [
+        { name: 'run', kind: 'method', type: 'void', parameters: [{ name: 'fast' }] },
+      ],
+      returnedMembersComplete: true,
+    });
   });
 
   it('computeKey returns consistent hash for same files', async () => {

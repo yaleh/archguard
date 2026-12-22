@@ -197,7 +197,7 @@ describe('Plugin registry E2E — external plugin path loading', () => {
       workspaceRoot: '/tmp/test-e2e',
       excludePatterns: [],
     });
-    expect(result.version).toBe('1.1');
+    expect(result.version).toBe('1.2');
     expect(result.entities.length).toBeGreaterThan(0);
     expect(result.entities[0].name).toBe('ProjectEntity');
     expect(result.metadata?.pluginName).toBe('mock');

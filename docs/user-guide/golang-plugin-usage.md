@@ -91,7 +91,7 @@ can never disable the bound.
 
 ```json
 {
-  "version": "1.1",
+  "version": "1.2",
   "language": "go",
   "metadata": {
     "goGoplsAvailable": false,
@@ -203,7 +203,7 @@ func (s *Service) Stop() { }
 
 ```json
 {
-  "version": "1.0",
+  "version": "1.2",
   "language": "go",
   "entities": [
     {

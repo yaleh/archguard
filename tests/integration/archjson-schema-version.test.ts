@@ -43,7 +43,7 @@ describe('ArchJSON schema version integration', () => {
   });
 
   it('plugin output archJson.version equals ARCHJSON_SCHEMA_VERSION', () => {
-    expect(ARCHJSON_SCHEMA_VERSION).toBe('1.1');
+    expect(ARCHJSON_SCHEMA_VERSION).toBe('1.2');
     expect(archJson.version).toBe(ARCHJSON_SCHEMA_VERSION);
   });
 

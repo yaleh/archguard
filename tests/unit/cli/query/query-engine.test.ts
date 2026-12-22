@@ -346,6 +346,33 @@ describe('QueryEngine', () => {
     });
   });
 
+  describe('function signature passthrough', () => {
+    const factory = makeEntity('src/factory.ts.create', 'create', {
+      type: 'function',
+      sourceLocation: { file: 'src/factory.ts', startLine: 1, endLine: 4 },
+      signature: {
+        returnType: 'XService',
+        returnsObjectLiteral: true,
+        returnedMembers: [{ name: 'run', kind: 'method', type: 'void' }],
+        returnedMembersComplete: true,
+      },
+    });
+    const signatureArchJson = makeArchJson({ entities: [factory] });
+
+    it('findEntity exposes Entity.signature read straight from arch.json', () => {
+      const engine = createEngine(signatureArchJson);
+      const [found] = engine.findEntity('create');
+      expect(found?.signature).toEqual(factory.signature);
+    });
+
+    it('getFileEntities exposes Entity.signature without any arch-index change', () => {
+      const engine = createEngine(signatureArchJson);
+      const [found] = engine.getFileEntities('src/factory.ts');
+      expect(found?.id).toBe('src/factory.ts.create');
+      expect(found?.signature).toEqual(factory.signature);
+    });
+  });
+
   describe('getCycles', () => {
     it('returns cycles from the index', () => {
       const engine = createEngine(cyclicArchJson);

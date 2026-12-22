@@ -200,7 +200,7 @@ describe('CLI user-entry contract (analyze / init / cache)', () => {
 
       // Contract: ArchJSON schema fields (version, language, entities, relations).
       const archJson = (await fs.readJson(jsonFiles[0])) as ContractArchJson;
-      expect(archJson.version).toBe('1.1');
+      expect(archJson.version).toBe('1.2');
       expect(archJson.language).toBe('typescript');
       expect(Array.isArray(archJson.entities)).toBe(true);
       expect(archJson.entities?.length).toBeGreaterThan(0);

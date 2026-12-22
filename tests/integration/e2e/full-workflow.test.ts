@@ -60,7 +60,7 @@ describe('Full Workflow Integration', () => {
       const parser = new TypeScriptParser();
       const archJSON = parser.parseCode(sourceCode, sourceFile);
 
-      expect(archJSON).toHaveProperty('version', '1.1');
+      expect(archJSON).toHaveProperty('version', '1.2');
       expect(archJSON).toHaveProperty('language', 'typescript');
       expect(archJSON.entities.length).toBeGreaterThan(0);
 
@@ -185,7 +185,7 @@ interface User {
   describe('File I/O Operations', () => {
     it('should read and write ArchJSON files', async () => {
       const archJSON: ArchJSON = {
-        version: '1.1',
+        version: '1.2',
         language: 'typescript',
         timestamp: new Date().toISOString(),
         sourceFiles: ['test.ts'],
@@ -213,7 +213,7 @@ interface User {
       const readContent = await fs.readFile(outputPath, 'utf-8');
       const parsed = JSON.parse(readContent);
 
-      expect(parsed.version).toBe('1.1');
+      expect(parsed.version).toBe('1.2');
       expect(parsed.entities.length).toBe(1);
       expect(parsed.entities[0].name).toBe('TestClass');
     });

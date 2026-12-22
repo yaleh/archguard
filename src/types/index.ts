@@ -101,7 +101,7 @@ export interface ArchJSON {
 }
 
 /** Current ArchJSON schema version. Increment minor on non-breaking field additions. */
-export const ARCHJSON_SCHEMA_VERSION = '1.1' as const;
+export const ARCHJSON_SCHEMA_VERSION = '1.2' as const;
 
 /**
  * Known (built-in) entity types in the architecture.
@@ -147,6 +147,56 @@ export interface Entity {
   extends?: string[];
   implements?: string[];
   attributes?: Record<string, string | number | boolean>;
+  /**
+   * Standalone-function signature facts. Only `type === 'function'` entities
+   * carry this field, and only when at least one readable fact exists (return
+   * annotation, `async`, or an object-literal return). Purely syntactic — it
+   * never depends on a TypeChecker, so `parseCode` and `parseProject` agree.
+   */
+  signature?: FunctionSignature;
+}
+
+/**
+ * A parameter of a member declared on a returned object literal / named type.
+ * `type` is the annotation source text; omitted when unannotated (never faked
+ * as `unknown`).
+ */
+export interface ReturnedMemberParameter {
+  name: string;
+  type?: string;
+}
+
+/**
+ * A member of the object a function returns. `kind` is a syntax fact: a
+ * property whose initializer is a function/method declaration is a `method`;
+ * everything else is a `field`.
+ *
+ * - method: `type` is the return type annotation
+ * - field: `type` is the declaration type annotation, when one exists
+ */
+export interface ReturnedMember {
+  name: string;
+  kind: 'method' | 'field';
+  type?: string;
+  parameters?: ReturnedMemberParameter[];
+}
+
+/**
+ * Syntactic signature facts of a standalone function entity.
+ *
+ * `returnedMembers` stays in declaration order (owner presentation needs it)
+ * and is not part of the canonical member sort.
+ */
+export interface FunctionSignature {
+  /** Annotation source text for non-inline return types (whitespace-normalized). */
+  returnType?: string;
+  isAsync?: boolean;
+  /** True when the returned value's shape is an object literal (directly or via a same-file type alias). */
+  returnsObjectLiteral?: boolean;
+  /** Members statically readable from the returned object / named type. */
+  returnedMembers?: ReturnedMember[];
+  /** False when spread / computed keys / multiple returns / interface extends can hide members. */
+  returnedMembersComplete?: boolean;
 }
 
 /**

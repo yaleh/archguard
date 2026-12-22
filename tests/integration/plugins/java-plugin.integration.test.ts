@@ -21,7 +21,7 @@ describe('JavaPlugin Integration Tests', () => {
       });
 
       // Verify basic structure
-      expect(result.version).toBe('1.1');
+      expect(result.version).toBe('1.2');
       expect(result.language).toBe('java');
       expect(result.entities.length).toBeGreaterThan(0);
 

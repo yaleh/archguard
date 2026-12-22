@@ -439,8 +439,61 @@ interface Entity {
   genericParams?: string[];
   extends?: string[];
   implements?: string[];
+  /**
+   * Syntactic signature facts, only for `type === 'function'` entities and only
+   * when at least one fact is readable. See "Function signatures" below.
+   */
+  signature?: FunctionSignature;
 }
 ```
+
+### Function signatures
+
+Standalone functions (factory functions and closure owners in particular) can
+carry their return shape directly on the entity. `signature` is purely
+syntactic — it never uses a TypeChecker, so both parser paths (`parseCode` and
+`parseProject`) produce identical values.
+
+```typescript
+interface ReturnedMemberParameter {
+  name: string;
+  type?: string; // annotation text; omitted when unannotated
+}
+
+interface ReturnedMember {
+  name: string;
+  kind: 'method' | 'field'; // syntax fact: function-valued property => method
+  type?: string;            // method: return type; field: declaration type
+  parameters?: ReturnedMemberParameter[];
+}
+
+interface FunctionSignature {
+  returnType?: string;               // non-inline annotation text, whitespace-normalized
+  isAsync?: boolean;
+  returnsObjectLiteral?: boolean;    // parentheses/as/satisfies/Object.freeze peeled
+  returnedMembers?: ReturnedMember[]; // declaration order, not sorted
+  returnedMembersComplete?: boolean; // false when spread/computed/multi-return/extends may hide members
+}
+```
+
+Rules every plugin that emits function entities should follow:
+
+- `returnType` is the annotation source text for non-inline types (`IFace`,
+  `Promise<T>`, `IFace | null`). A pure inline `{ ... }` annotation leaves it
+  empty and puts the members in `returnedMembers`.
+  `newlines` collapse to single spaces so output stays deterministic.
+- Same-file named types are resolved syntactically: an interface (direct
+  members; `extends` ⇒ `returnedMembersComplete: false`) or a `type X = { ... }`
+  alias. A class return type contributes only `returnType`, never a copy of the
+  class's members.
+- `memo(NamedFn)` (a HOC wrapping a named function reference) must omit
+  `signature` entirely — its shape is not statically known here.
+- A function with no return annotation, not `async`, and no object-literal
+  return omits `signature`; the key must not appear as `{}`.
+- Nested functions' return values belong to the nested function, not the outer
+  entity.
+- Other language plugins are unaffected: `signature` is TypeScript-parser
+  specific at present, and the field is additive.
 
 ### Relation Types
 

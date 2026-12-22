@@ -35,7 +35,7 @@ describe('TypeScriptParser - Single File', () => {
 
     const result = sharedParser.parseCode(code);
 
-    expect(result.version).toBe('1.1');
+    expect(result.version).toBe('1.2');
     expect(result.language).toBe('typescript');
     expect(result.timestamp).toBeDefined();
     expect(result.sourceFiles).toHaveLength(1);
@@ -328,6 +328,41 @@ describe('TypeScriptParser - File-scoped entity IDs with workspaceRoot (A-1 TDD)
     expect(id1).not.toBe(id2);
     expect(id1).toBe('src/cli/config.ts.Config');
     expect(id2).toBe('src/server/config.ts.Config');
+  });
+});
+
+describe('TypeScriptParser - function signature parity (parseCode vs parseProject)', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(path.join(tmpdir(), 'archguard-signature-'));
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('produces identical function signatures on both parsing paths', () => {
+    const code = `
+      type XService = { run(): void; name: string };
+      export function create(deps: unknown): XService {
+        return { run() {}, name: 'x' };
+      }
+    `;
+    const filePath = path.join(tmpDir, 'src', 'factory.ts');
+    mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    writeFileSync(filePath, code);
+
+    const parser = new TypeScriptParser(tmpDir);
+    const projectEntity = parser
+      .parseProject(tmpDir, 'src/**/*.ts')
+      .entities.find((entity) => entity.name === 'create');
+    const codeEntity = parser
+      .parseCode(code, filePath)
+      .entities.find((entity) => entity.name === 'create');
+
+    expect(projectEntity?.signature).toBeDefined();
+    expect(codeEntity?.signature).toEqual(projectEntity?.signature);
   });
 });
 

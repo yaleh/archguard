@@ -187,7 +187,7 @@ describe('TypeScriptPlugin - T1.1.2 Parser Wrapping', () => {
       const result = plugin.parseCode(code, 'test.ts');
 
       expect(result).toBeDefined();
-      expect(result.version).toBe('1.1');
+      expect(result.version).toBe('1.2');
       expect(result.language).toBe('typescript');
       expect(result.entities).toHaveLength(1);
       expect(result.entities[0].name).toBe('TestClass');
@@ -243,7 +243,7 @@ describe('TypeScriptPlugin - T1.1.2 Parser Wrapping', () => {
       const result = await plugin.parseProject(FIXTURES_DIR, config);
 
       expect(result).toBeDefined();
-      expect(result.version).toBe('1.1');
+      expect(result.version).toBe('1.2');
       expect(result.language).toBe('typescript');
       expect(result.entities.length).toBeGreaterThan(0);
       expect(result.sourceFiles.length).toBeGreaterThan(0);
@@ -377,7 +377,7 @@ describe('TypeScriptPlugin - T1.1.2 Parser Wrapping', () => {
       const result = await plugin.parseFiles(filePaths);
 
       expect(result).toBeDefined();
-      expect(result.version).toBe('1.1');
+      expect(result.version).toBe('1.2');
       expect(result.language).toBe('typescript');
       expect(result.entities.length).toBeGreaterThan(0);
     });
@@ -833,7 +833,7 @@ export class UserService {
     const result = plugin.parseCode(code);
 
     // Should produce same output as old TypeScriptParser
-    expect(result.version).toBe('1.1');
+    expect(result.version).toBe('1.2');
     expect(result.language).toBe('typescript');
     expect(result.entities).toHaveLength(1);
     expect(result.entities[0].name).toBe('LegacyClass');

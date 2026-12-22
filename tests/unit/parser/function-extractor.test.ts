@@ -288,3 +288,28 @@ describe('FunctionExtractor', () => {
     });
   });
 });
+
+describe('FunctionExtractor - function signature attachment', () => {
+  it('attaches readable signature facts and omits the key for plain functions', () => {
+    const parser = new TypeScriptParser();
+    const arch = parser.parseCode(`
+      type Svc = { run(): void };
+      export function create(deps: unknown): Svc { return { run() {} }; }
+      export function plain(): void {}
+      export function nothing() { return 1; }
+    `);
+
+    const create = arch.entities.find((e) => e.name === 'create');
+    const plain = arch.entities.find((e) => e.name === 'plain');
+    const nothing = arch.entities.find((e) => e.name === 'nothing');
+
+    expect(create?.signature).toEqual({
+      returnType: 'Svc',
+      returnsObjectLiteral: true,
+      returnedMembers: [{ name: 'run', kind: 'method', type: 'void' }],
+      returnedMembersComplete: true,
+    });
+    expect(plain?.signature).toEqual({ returnType: 'void' });
+    expect(nothing).not.toHaveProperty('signature');
+  });
+});
