@@ -8,6 +8,9 @@
 # Rows above the last one are history: earlier `failure` rows do NOT poison the verdict, they are
 # exactly what the ledger is for. Only the last row describes the current release attempt.
 #
+# The ledger may also carry additional readings (e.g. `agy-plugin-publish`). They are deliberately
+# ignored here: AC-005 is not tightened or loosened by channels added later.
+#
 # Usage: bash scripts/check-release-ledger.sh [ledger-path]   (default: .quay/release-runs.jsonl)
 #
 # Exit 0: last row has all three columns = success.

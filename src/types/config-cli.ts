@@ -2,6 +2,10 @@ import type { OutputFormats } from './config-mermaid.js';
 
 export interface CLIOptions {
   config?: string;
+  /** analyze --all: read scopes from <projectRoot>/.archguard/scopes.json. */
+  all?: boolean;
+  /** analyze --from-workspace: alias for --all. */
+  fromWorkspace?: boolean;
   diagrams?: string[];
   sources?: string[];
   lang?: string;

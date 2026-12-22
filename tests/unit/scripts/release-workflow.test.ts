@@ -22,6 +22,8 @@ import * as yaml from 'js-yaml';
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(REPO_ROOT, 'scripts/check-master-at-tag.sh');
 const WORKFLOW = path.join(REPO_ROOT, '.github/workflows/release.yml');
+const PUBLISH_WORKFLOW = path.join(REPO_ROOT, '.github/workflows/publish.yml');
+const VERIFY_INSTALL = path.join(REPO_ROOT, 'scripts/verify-release-install.sh');
 
 function git(cwd: string, ...args: string[]): void {
   const r = spawnSync('git', args, { cwd, encoding: 'utf-8' });
@@ -90,6 +92,63 @@ describe('release.yml structure (AC-001)', () => {
     expect(runText).not.toContain('--force');
     // Short form of the same flag (`git push -f`, `git push --force-with-lease`).
     expect(runText).not.toContain(' -f ');
+  });
+});
+
+function loadPublishWorkflow(): { on?: Record<string, unknown>; jobs?: Record<string, Job> } {
+  return yaml.load(fs.readFileSync(PUBLISH_WORKFLOW, 'utf-8')) as {
+    on?: Record<string, unknown>;
+    jobs?: Record<string, Job>;
+  };
+}
+
+describe('publish.yml structure (gap-agy-release-carriers)', () => {
+  it('is valid YAML and triggers on a version-tag push', () => {
+    const doc = loadPublishWorkflow();
+    const push = (doc.on as Record<string, Record<string, string[]>>).push;
+    expect(push.tags).toContain('v[0-9]+.[0-9]+.[0-9]+');
+  });
+
+  it('publishes core, then the Claude plugin, then the agy plugin', () => {
+    const steps = (loadPublishWorkflow().jobs ?? {}).publish?.steps ?? [];
+    const runs = steps
+      .map((step) => step.run)
+      .filter((run): run is string => typeof run === 'string');
+
+    const publishCommand = 'npm publish --provenance --access public';
+    const coreIdx = runs.findIndex((run) => run.trim() === publishCommand);
+    const claudeIdx = runs.findIndex(
+      (run) => run.includes('cd plugin &&') && run.includes(publishCommand)
+    );
+    const agyIdx = runs.findIndex(
+      (run) => run.includes('cd plugin/agy &&') && run.includes(publishCommand)
+    );
+
+    // Every package is actually published with OIDC provenance + public access.
+    expect(coreIdx, 'core publish step').toBeGreaterThanOrEqual(0);
+    expect(claudeIdx, 'Claude plugin publish step').toBeGreaterThanOrEqual(0);
+    expect(agyIdx, 'agy plugin publish step').toBeGreaterThanOrEqual(0);
+
+    // Ordering is part of the contract: the plugins depend on the exact core version, and the
+    // agy package is the last channel.
+    expect(coreIdx).toBeLessThan(claudeIdx);
+    expect(claudeIdx).toBeLessThan(agyIdx);
+  });
+});
+
+describe('verify-release-install.sh --dry-run plan (gap-agy-release-carriers)', () => {
+  it('names all three packages and still prints the install-verify marker', () => {
+    const r = spawnSync('bash', [VERIFY_INSTALL, '9.9.9', '--dry-run'], { encoding: 'utf-8' });
+
+    expect(r.status, r.stderr).toBe(0);
+    for (const name of [
+      '@yalehwang/archguard',
+      '@yalehwang/archguard-claude-plugin',
+      '@yalehwang/archguard-agy-plugin',
+    ]) {
+      expect(r.stdout).toContain(name);
+    }
+    expect(r.stdout.trim().split('\n').pop()).toBe('install-verify=success');
   });
 });
 

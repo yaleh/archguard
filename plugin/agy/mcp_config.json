@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "archguard": {
+      "command": "node",
+      "args": ["/opt/archguard/dist/cli/index.js", "mcp"],
+      "env": {}
+    }
+  }
+}

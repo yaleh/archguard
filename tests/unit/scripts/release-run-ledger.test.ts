@@ -120,6 +120,32 @@ describe('scripts/record-release-run.mjs', () => {
     expect(rows(ledger)).toHaveLength(3);
   });
 
+  it('records the optional agy-plugin-publish reading before ts', () => {
+    const r = record(completeArgs({ '--agy-plugin-publish': 'success' }), ledger);
+
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+
+    const row = JSON.parse(rows(ledger)[0]) as Record<string, string>;
+    expect(Object.keys(row)).toEqual([
+      'tag',
+      'cli-publish',
+      'plugin-publish',
+      'install-verify',
+      'agy-plugin-publish',
+      'ts',
+    ]);
+    expect(row['agy-plugin-publish']).toBe('success');
+  });
+
+  it('validates the optional agy column and writes nothing when it is invalid', () => {
+    const r = record(completeArgs({ '--agy-plugin-publish': 'maybe' }), ledger);
+
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('CAUSE=invalid-release-run-args');
+    expect(fs.existsSync(ledger)).toBe(false);
+  });
+
   const rejected: Array<[string, string[]]> = [
     ['an unknown status', completeArgs({ '--cli-publish': 'maybe' })],
     ['a status outside the closed set', completeArgs({ '--install-verify': 'OK' })],
@@ -208,6 +234,54 @@ describe('scripts/check-release-ledger.sh', () => {
 
   it('reads the writer’s own output back (record → check round-trip)', () => {
     expect(record(completeArgs(), ledger).status).toBe(0);
+
+    expect(run(['bash', CHECK, ledger]).status).toBe(0);
+  });
+
+  it('still accepts a legacy three-column row written before the agy channel existed', () => {
+    // AC-005 is neither tightened nor loosened by the additional agy column: a row that records
+    // only the original three conclusions remains a complete release-run record.
+    fs.writeFileSync(
+      ledger,
+      `${JSON.stringify({
+        tag: 'v1.2.3',
+        'cli-publish': 'success',
+        'plugin-publish': 'success',
+        'install-verify': 'success',
+        ts: '2026-12-08T00:00:00.000Z',
+      })}\n`,
+      'utf-8'
+    );
+
+    const r = run(['bash', CHECK, ledger]);
+
+    expect(r.status).toBe(0);
+    expect(r.stderr).toBe('');
+  });
+
+  it('ignores the additional agy-plugin-publish reading when judging AC-005', () => {
+    // The agy column is an additional reading: a failure there must not tighten the verdict for
+    // the original three columns (and the script must not require the column to exist).
+    fs.writeFileSync(
+      ledger,
+      `${JSON.stringify({
+        tag: 'v1.2.3',
+        'cli-publish': 'success',
+        'plugin-publish': 'success',
+        'install-verify': 'success',
+        'agy-plugin-publish': 'failure',
+        ts: '2026-12-08T00:00:00.000Z',
+      })}\n`,
+      'utf-8'
+    );
+
+    const r = run(['bash', CHECK, ledger]);
+
+    expect(r.status).toBe(0);
+  });
+
+  it('accepts a row the writer produced with the agy channel present', () => {
+    expect(record(completeArgs({ '--agy-plugin-publish': 'success' }), ledger).status).toBe(0);
 
     expect(run(['bash', CHECK, ledger]).status).toBe(0);
   });

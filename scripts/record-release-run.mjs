@@ -15,12 +15,16 @@
 //        --cli-publish <success|failure|skipped> \
 //        --plugin-publish <success|failure|skipped> \
 //        --install-verify <success|failure|skipped> \
+//        [--agy-plugin-publish <success|failure|skipped>] \
 //        [--ledger <path>]            (default: .quay/release-runs.jsonl, parent dir created)
 //
 // Contract:
 //   * APPEND-ONLY — existing rows are never rewritten or reordered.
 //   * Exactly one JSON line per invocation, key order: tag, cli-publish, plugin-publish,
-//     install-verify, ts (ts = ISO-8601 of the recording moment, never of the publishes).
+//     install-verify, [agy-plugin-publish], ts (ts = ISO-8601 of the recording moment, never of
+//     the publishes). The agy column is an ADDITIONAL reading: it is recorded when supplied, but
+//     check-release-ledger.sh keeps its original three-success semantics (AC-005 is neither
+//     tightened nor loosened by it).
 //   * Invalid args (missing key, bad status, malformed tag, unknown flag) ⇒ NOTHING is written:
 //     stderr `CAUSE=invalid-release-run-args` and exit 1. Validation happens before any mkdir, so a
 //     rejected invocation cannot leave an empty ledger behind that later reads as `carrier-empty`.
@@ -46,10 +50,14 @@ const STATUS_FLAGS = [
   ['--install-verify', 'install-verify'],
 ];
 
+/** Additional readings recorded when supplied. They do NOT participate in the AC-005 verdict. */
+const OPTIONAL_STATUS_FLAGS = [['--agy-plugin-publish', 'agy-plugin-publish']];
+
 const USAGE =
   'usage: node scripts/record-release-run.mjs --tag vX.Y.Z ' +
   '--cli-publish <success|failure|skipped> --plugin-publish <success|failure|skipped> ' +
-  '--install-verify <success|failure|skipped> [--ledger <path>]';
+  '--install-verify <success|failure|skipped> [--agy-plugin-publish <success|failure|skipped>] ' +
+  '[--ledger <path>]';
 
 function fail(message) {
   process.stderr.write(`CAUSE=invalid-release-run-args: ${message}\n`);
@@ -68,7 +76,10 @@ function parseArgs(argv) {
       process.exit(0);
     }
     const takesValue =
-      arg === '--tag' || arg === '--ledger' || STATUS_FLAGS.some(([flag]) => flag === arg);
+      arg === '--tag' ||
+      arg === '--ledger' ||
+      STATUS_FLAGS.some(([flag]) => flag === arg) ||
+      OPTIONAL_STATUS_FLAGS.some(([flag]) => flag === arg);
     if (!takesValue) {
       fail(arg.startsWith('-') ? `unknown flag: ${arg}` : `unexpected positional argument: ${arg}`);
     }
@@ -91,6 +102,17 @@ function main(argv) {
   for (const [flag, key] of STATUS_FLAGS) {
     const value = values.get(flag);
     if (value === undefined) fail(`missing required flag: ${flag}`);
+    if (!STATUSES.includes(value)) {
+      fail(`${flag} must be one of ${STATUSES.join('|')}, got: ${value}`);
+    }
+    record[key] = value;
+  }
+
+  // Optional readings: validated exactly like the required ones, but a missing flag simply omits
+  // the column. This keeps every pre-existing caller/row (three status columns) valid.
+  for (const [flag, key] of OPTIONAL_STATUS_FLAGS) {
+    const value = values.get(flag);
+    if (value === undefined) continue;
     if (!STATUSES.includes(value)) {
       fail(`${flag} must be one of ${STATUSES.join('|')}, got: ${value}`);
     }

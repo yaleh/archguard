@@ -17,7 +17,13 @@ import {
   mergeManifest,
   cleanStaleDiagrams,
 } from '../cache/diagram-manifest.js';
-import { normalizeToDiagrams } from './normalize-to-diagrams.js';
+import { filterByLevels, normalizeToDiagrams } from './normalize-to-diagrams.js';
+import {
+  assertNoConflictingWorkspaceScopeSelection,
+  isWorkspaceScopeAll,
+  loadWorkspaceScopeDeclaration,
+  planWorkspaceScopeDiagrams,
+} from '../utils/default-scope-planner.js';
 import type { DiagramResult } from '../processors/diagram-processor.js';
 import { TestAnalyzer } from '@/analysis/test-analyzer.js';
 import { writeTestOutput } from '../utils/test-output-writer.js';
@@ -233,6 +239,9 @@ function collectDiagramOutputs(results: DiagramResult[]): Record<string, string[
 
 export async function runAnalysis(options: RunAnalysisOptions): Promise<RunAnalysisResult> {
   const { sessionRoot, workDir, cliOptions, reporter } = options;
+  const workspaceAll = isWorkspaceScopeAll(cliOptions);
+  // Fail before any config/diagram work so the caller gets a clean exit 2.
+  if (workspaceAll) assertNoConflictingWorkspaceScopeSelection(cliOptions);
   reporter.start('Loading configuration...');
 
   const configLoader = new ConfigLoader(sessionRoot);
@@ -244,12 +253,31 @@ export async function runAnalysis(options: RunAnalysisOptions): Promise<RunAnaly
   reporter.succeed('Configuration loaded');
 
   const warnings: string[] = [];
-  const selectedDiagrams = (
-    await normalizeToDiagrams(config, cliOptions as CLIOptions, sessionRoot, (message) => {
-      warnings.push(message);
-      reporter.warn(message);
-    })
-  ).map((diagram) => ({
+  let plannedDiagrams: DiagramConfig[];
+  if (workspaceAll) {
+    // `--all` reads only the workspace declaration: no config.diagrams, no
+    // recursive discovery, no guessing. Validation (missing file / missing
+    // source) throws a named WorkspaceScopeError before any analysis starts.
+    const declaration = await loadWorkspaceScopeDeclaration(sessionRoot);
+    plannedDiagrams = filterByLevels(
+      await planWorkspaceScopeDiagrams(declaration, sessionRoot, {
+        formats: cliOptions.formats,
+        exclude: cliOptions.exclude,
+      }),
+      cliOptions.diagrams
+    );
+  } else {
+    plannedDiagrams = await normalizeToDiagrams(
+      config,
+      cliOptions as CLIOptions,
+      sessionRoot,
+      (message) => {
+        warnings.push(message);
+        reporter.warn(message);
+      }
+    );
+  }
+  const selectedDiagrams = plannedDiagrams.map((diagram) => ({
     ...diagram,
     sources: diagram.sources.map((source) => path.resolve(sessionRoot, source)),
   }));
