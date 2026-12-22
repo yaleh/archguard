@@ -1,6 +1,6 @@
 {
   "name": "archguard",
-  "version": "0.1.45",
+  "version": "0.1.46",
   "description": "ArchGuard architecture analysis for agy: MCP query server plus the arch-layer-review and project-semantics-discovery skills.",
   "author": "yalehwang",
   "license": "MIT",

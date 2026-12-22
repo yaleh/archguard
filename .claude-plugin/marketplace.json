@@ -12,7 +12,7 @@
       "source": {
         "source": "npm",
         "package": "@yalehwang/archguard-claude-plugin",
-        "version": "0.1.45"
+        "version": "0.1.46"
       },
       "description": "ArchGuard: automated multi-language architecture documentation and analysis. Bundles the archguard MCP server and the project-semantics-discovery / arch-layer-review skills.",
       "license": "MIT",
