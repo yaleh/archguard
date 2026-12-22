@@ -117,3 +117,16 @@ export interface Entity {
 - tests/unit/cli/query/query-engine.test.ts
 - docs/dev-guide/plugin-development-guide.md
 - docs/user-guide/golang-plugin-usage.md
+- tests/core/plugin-registry.integration.test.ts
+- tests/integration/archjson-schema-version.test.ts
+- tests/integration/archguard-self-test.test.ts
+- tests/integration/cli/user-entry-contract.test.ts
+- tests/integration/plugins/plugin-registry-e2e.test.ts
+- tests/integration/plugins/java-plugin.integration.test.ts
+- tests/integration/e2e/full-workflow.test.ts
+- tests/plugins/java/java-plugin.test.ts
+- tests/plugins/cpp/cpp-plugin.test.ts
+- tests/plugins/golang/go-plugin.test.ts
+- tests/plugins/typescript/index.test.ts
+- tests/fixtures/mock-plugin/index.ts
+
