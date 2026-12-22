@@ -95,6 +95,30 @@ describe('release.yml structure (AC-001)', () => {
   });
 });
 
+describe('release.yml release precheck (doctor)', () => {
+  // `archguard doctor --json` is the executable precondition that the built
+  // dist actually carries the key symbols a release announces. It must run in
+  // the verify job *after* the build, so a missing symbol reds the job before
+  // `advance-master` can move master.
+  it('runs `node dist/cli/index.js doctor --json` after Build in the verify job', () => {
+    const verify = (loadWorkflow().jobs ?? {}).verify;
+    expect(verify).toBeDefined();
+
+    const runs = (verify.steps ?? [])
+      .map((step) => step.run)
+      .filter((run): run is string => typeof run === 'string');
+
+    const buildIndex = runs.findIndex((run) => run.includes('npm run build'));
+    const doctorIndex = runs.findIndex((run) =>
+      run.includes('node dist/cli/index.js doctor --json')
+    );
+
+    expect(buildIndex).toBeGreaterThanOrEqual(0);
+    expect(doctorIndex).toBeGreaterThanOrEqual(0);
+    expect(doctorIndex).toBeGreaterThan(buildIndex);
+  });
+});
+
 function loadPublishWorkflow(): { on?: Record<string, unknown>; jobs?: Record<string, Job> } {
   return yaml.load(fs.readFileSync(PUBLISH_WORKFLOW, 'utf-8')) as {
     on?: Record<string, unknown>;

@@ -11,6 +11,7 @@ Complete reference for ArchGuard command-line interface.
   - [mcp](#mcp)
   - [init](#init)
   - [cache](#cache)
+  - [doctor](#doctor)
   - [host-doctor (repository script)](#host-doctor-repository-script)
 - [Configuration](#configuration)
 - [Examples](#examples)
@@ -275,6 +276,55 @@ archguard cache clear   # Clear all cached data
 
 ---
 
+### doctor
+
+Verify a built `dist/`: version, build identity, and the presence of key
+symbols. This is the executable release precondition — a release whose dist is
+missing a symbol the docs announce fails the check instead of shipping.
+
+```bash
+archguard doctor [options]
+archguard doctor --json
+archguard doctor --dist /path/to/dist --json
+```
+
+#### Options
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `--json` | boolean | off | Emit the machine-readable report on stdout (always parseable JSON) |
+| `--dist <dir>` | string | this build's `dist/` | Dist directory to inspect; use it to check an arbitrary build artifact |
+
+#### Output
+
+Without `--json` the report is human-readable. With `--json`, stdout is a single
+JSON object with these keys:
+
+| Key | Description |
+|-----|-------------|
+| `version` | `version` from the `package.json` belonging to the inspected dist; `null` when it cannot be read |
+| `build.commit` | Value of `ARCHGUARD_BUILD_COMMIT`, or `null` when unset |
+| `build.source` | `env` when the commit came from the environment; `not-checked` when it did not (never guessed) |
+| `build.distMtime` | ISO-8601 mtime of the inspected dist directory (`null` if absent) |
+| `build.reason` | Present for `not-checked`: why the build commit was not checked |
+| `symbols[]` | One entry per key symbol: `{ name, kind, required, present, where[] }`, where `where` lists the dist-relative files that declare it |
+| `status` | `ok`, `doctor=missing-symbols`, or `doctor=missing-dist` |
+| `dist` | Absolute path of the inspected dist |
+
+A symbol counts as present only when its **declaration** is found in one of the
+searched dist modules (`index.d.ts`, `cli/query/engine-loader.d.ts`,
+`cli/query/engine-loader.js`). A mere mention of the name (for example
+`status: StalenessStatus` inside another interface) does not count.
+
+#### Exit codes
+
+| Exit code | Meaning |
+|-----------|---------|
+| `0` | Every required symbol is present |
+| `1` | A required symbol is missing (`doctor=missing-symbols` on stderr) or the dist does not exist (`doctor=missing-dist` on stderr) |
+
+In `--json` mode the cause marker goes to stderr so stdout stays parseable.
+
 ### host-doctor (repository script)
 
 Read-only machine-state check for the three supported hosts. Unlike
@@ -312,6 +362,7 @@ Exit codes: `0` every host `compatible`; `1` at least one `incompatible` (and no
 `not-evaluated`); `3` at least one `not-evaluated`. Missing CLI or an unreadable host
 file is `not-evaluated`; a present CLI with a missing/wrong install surface is
 `incompatible`. Nothing is installed or written.
+
 
 ---
 
