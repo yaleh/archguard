@@ -47,7 +47,13 @@ import { describe, expect, it } from 'vitest';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..');
-const BASELINE_PATH = path.join(REPO_ROOT, 'tests', 'fixtures', 'architecture', 'hygiene-ratchet-census.baseline.json');
+const BASELINE_PATH = path.join(
+  REPO_ROOT,
+  'tests',
+  'fixtures',
+  'architecture',
+  'hygiene-ratchet-census.baseline.json'
+);
 
 /** The repo-relative root the census scans. `<repo>/src/` is the only source tree. */
 const SCAN_ROOT = 'src';
@@ -133,7 +139,8 @@ function lineCount(text: string): number {
 }
 
 const MODULE_LET = /^(?:export\s+)?let\s/;
-const MODULE_NEW_CONTAINER = /^(?:export\s+)?const\s+[A-Za-z_$][\w$]*.*=\s*new\s+(?:Map|Set|WeakMap)\b/;
+const MODULE_NEW_CONTAINER =
+  /^(?:export\s+)?const\s+[A-Za-z_$][\w$]*.*=\s*new\s+(?:Map|Set|WeakMap)\b/;
 
 /**
  * Module-level mutable state by the proposal's line-wise shape: a column-0 line starting with
@@ -155,10 +162,22 @@ export function countModuleMutableState(text: string): number {
  * NOT counted — this dimension is about the copy-paste one-liner helper shape.
  */
 export function singleStatementHelperNames(file: SourceFile): string[] {
-  const sourceFile = ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const sourceFile = ts.createSourceFile(
+    file.path,
+    file.text,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS
+  );
   const names: string[] = [];
   const visit = (node: ts.Node): void => {
-    if (ts.isFunctionDeclaration(node) && node.name && node.body && ts.isBlock(node.body) && node.body.statements.length === 1) {
+    if (
+      ts.isFunctionDeclaration(node) &&
+      node.name &&
+      node.body &&
+      ts.isBlock(node.body) &&
+      node.body.statements.length === 1
+    ) {
       names.push(node.name.text);
     }
     ts.forEachChild(node, visit);
@@ -222,12 +241,15 @@ export function baselineFrom(readings: Readings, measuredAt: string): Baseline {
 
 function readNumberMap(record: Record<string, unknown>, key: string): Record<string, number> {
   const value = record[key];
-  expect(typeof value === 'object' && value !== null && !Array.isArray(value), `baseline.${key} must be an object`).toBe(true);
+  expect(
+    typeof value === 'object' && value !== null && !Array.isArray(value),
+    `baseline.${key} must be an object`
+  ).toBe(true);
   const out: Record<string, number> = {};
   for (const [name, count] of Object.entries(value as Record<string, unknown>)) {
     expect(
       typeof count === 'number' && Number.isInteger(count) && count >= 0,
-      `baseline.${key}.${name} must be a non-negative integer`,
+      `baseline.${key}.${name} must be a non-negative integer`
     ).toBe(true);
     out[name] = count as number;
   }
@@ -238,10 +260,19 @@ export function readBaseline(): Baseline {
   const raw: unknown = JSON.parse(fs.readFileSync(BASELINE_PATH, 'utf8'));
   expect(typeof raw === 'object' && raw !== null, 'the baseline must be a JSON object').toBe(true);
   const record = raw as Record<string, unknown>;
-  expect(typeof record.measuredAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(record.measuredAt as string), 'baseline.measuredAt must carry a date').toBe(true);
-  expect(typeof record.note === 'string' && (record.note as string).length > 0, 'baseline.note must be a non-empty string').toBe(true);
+  expect(
+    typeof record.measuredAt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(record.measuredAt),
+    'baseline.measuredAt must carry a date'
+  ).toBe(true);
+  expect(
+    typeof record.note === 'string' && record.note.length > 0,
+    'baseline.note must be a non-empty string'
+  ).toBe(true);
   const total = record.smallHelperCopiesTotal;
-  expect(typeof total === 'number' && Number.isInteger(total) && (total as number) >= 0, 'baseline.smallHelperCopiesTotal must be a non-negative integer').toBe(true);
+  expect(
+    typeof total === 'number' && Number.isInteger(total) && total >= 0,
+    'baseline.smallHelperCopiesTotal must be a non-negative integer'
+  ).toBe(true);
   return {
     measuredAt: record.measuredAt as string,
     note: record.note as string,
@@ -270,7 +301,7 @@ export function compare(readings: Readings, baseline: Baseline): Comparison {
     measured: Record<string, number>,
     pinned: Record<string, number>,
     isExternalViolation: (value: number) => boolean,
-    rule: string,
+    rule: string
   ): void => {
     const files = new Set([...Object.keys(pinned), ...Object.keys(measured)]);
     for (const file of [...files].sort()) {
@@ -278,7 +309,9 @@ export function compare(readings: Readings, baseline: Baseline): Comparison {
       if (Object.prototype.hasOwnProperty.call(pinned, file)) {
         const was = pinned[file];
         if (now > was) {
-          violations.push(`ratchet: ${name} ${file} ${was}→${now} — 基线内读数不得上调（此基线只允许下降）`);
+          violations.push(
+            `ratchet: ${name} ${file} ${was}→${now} — 基线内读数不得上调（此基线只允许下降）`
+          );
         } else if (now < was) {
           notes.push(`ratchet: ${name} ${file} ${was}→${now}，可下调基线`);
         }
@@ -288,8 +321,20 @@ export function compare(readings: Readings, baseline: Baseline): Comparison {
     }
   };
 
-  perFileDimension('oversizeFiles', readings.oversizeFiles, baseline.oversizeFiles, (value) => value > OVERSIZE_LIMIT, `基线外的文件不得超过 ${OVERSIZE_LIMIT} 行`);
-  perFileDimension('moduleMutableState', readings.moduleMutableState, baseline.moduleMutableState, (value) => value > 0, '基线外的文件模块级可变状态必须为 0');
+  perFileDimension(
+    'oversizeFiles',
+    readings.oversizeFiles,
+    baseline.oversizeFiles,
+    (value) => value > OVERSIZE_LIMIT,
+    `基线外的文件不得超过 ${OVERSIZE_LIMIT} 行`
+  );
+  perFileDimension(
+    'moduleMutableState',
+    readings.moduleMutableState,
+    baseline.moduleMutableState,
+    (value) => value > 0,
+    '基线外的文件模块级可变状态必须为 0'
+  );
 
   // Dimension three is keyed by helper NAME; the declaring files ride in the message so a red
   // always names a concrete path as well as the dimension.
@@ -297,18 +342,25 @@ export function compare(readings: Readings, baseline: Baseline): Comparison {
     const declaring = sortedUnique(readings.smallHelperFiles[name] ?? []);
     return declaring.length > 0 ? declaring.join(', ') : '<no file>';
   };
-  const helperNames = new Set([...Object.keys(baseline.smallHelperCopies), ...Object.keys(readings.smallHelperCopies)]);
+  const helperNames = new Set([
+    ...Object.keys(baseline.smallHelperCopies),
+    ...Object.keys(readings.smallHelperCopies),
+  ]);
   for (const name of [...helperNames].sort()) {
     const now = readings.smallHelperCopies[name] ?? 0;
     if (Object.prototype.hasOwnProperty.call(baseline.smallHelperCopies, name)) {
       const was = baseline.smallHelperCopies[name];
       if (now > was) {
-        violations.push(`ratchet: smallHelperCopies ${name} ${was}→${now} — 同名 helper 声明副本不得增加（files: ${helperFilesFor(name)}）`);
+        violations.push(
+          `ratchet: smallHelperCopies ${name} ${was}→${now} — 同名 helper 声明副本不得增加（files: ${helperFilesFor(name)}）`
+        );
       } else if (now < was) {
         notes.push(`ratchet: smallHelperCopies ${name} ${was}→${now}，可下调基线`);
       }
     } else if (now >= HELPER_COPY_MIN) {
-      violations.push(`ratchet: smallHelperCopies ${name} 基线外→${now} — 基线外不得新增同名 helper 副本（files: ${helperFilesFor(name)}）`);
+      violations.push(
+        `ratchet: smallHelperCopies ${name} 基线外→${now} — 基线外不得新增同名 helper 副本（files: ${helperFilesFor(name)}）`
+      );
     }
   }
 
@@ -323,11 +375,14 @@ if (process.env.HYGIENE_CENSUS_WRITE_BASELINE === '1') {
   const readings = measure(collectSources());
   const measuredAt = new Date().toISOString().slice(0, 10);
   fs.mkdirSync(path.dirname(BASELINE_PATH), { recursive: true });
-  fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(baselineFrom(readings, measuredAt), null, 2)}\n`);
+  fs.writeFileSync(
+    BASELINE_PATH,
+    `${JSON.stringify(baselineFrom(readings, measuredAt), null, 2)}\n`
+  );
   console.log(
     `[hygiene-census] wrote ${path.relative(REPO_ROOT, BASELINE_PATH)} from the committed reading ` +
       `(oversize=${Object.keys(readings.oversizeFiles).length} mutable=${Object.keys(readings.moduleMutableState).length} ` +
-      `helpers=${totalHelperCopies(readings)})`,
+      `helpers=${totalHelperCopies(readings)})`
   );
 }
 
@@ -340,15 +395,15 @@ describe('hygiene ratchet census', () => {
     const readings = measure(collectSources());
     console.log(
       `[hygiene-census] oversizeFiles files=${Object.keys(readings.oversizeFiles).length} ` +
-        `totalLines=${Object.values(readings.oversizeFiles).reduce((a, b) => a + b, 0)}`,
+        `totalLines=${Object.values(readings.oversizeFiles).reduce((a, b) => a + b, 0)}`
     );
     console.log(
       `[hygiene-census] moduleMutableState files=${Object.keys(readings.moduleMutableState).length} ` +
-        `total=${Object.values(readings.moduleMutableState).reduce((a, b) => a + b, 0)}`,
+        `total=${Object.values(readings.moduleMutableState).reduce((a, b) => a + b, 0)}`
     );
     console.log(
       `[hygiene-census] smallHelperCopies names=${Object.keys(readings.smallHelperCopies).length} ` +
-        `total=${totalHelperCopies(readings)}`,
+        `total=${totalHelperCopies(readings)}`
     );
 
     const baseline = readBaseline();
@@ -370,13 +425,15 @@ describe('hygiene ratchet census', () => {
     // The baseline was generated by the same reading: its keys are exactly what the current
     // measurement can produce (a fallen entry is allowed to remain — that is the ratchet).
     for (const file of Object.keys(readings.oversizeFiles)) {
-      expect(baseline.oversizeFiles, `baseline.oversizeFiles must know ${file}`).toHaveProperty([file]);
+      expect(baseline.oversizeFiles, `baseline.oversizeFiles must know ${file}`).toHaveProperty([
+        file,
+      ]);
     }
     expect(Object.keys(baseline.oversizeFiles).length).toBeGreaterThan(0);
     expect(Object.keys(baseline.moduleMutableState).length).toBeGreaterThan(0);
     expect(Object.keys(baseline.smallHelperCopies).length).toBeGreaterThan(0);
     expect(baseline.smallHelperCopiesTotal).toBe(
-      Object.values(baseline.smallHelperCopies).reduce((a, b) => a + b, 0),
+      Object.values(baseline.smallHelperCopies).reduce((a, b) => a + b, 0)
     );
 
     expect(baseline.note).toContain('只许下调');
@@ -400,7 +457,7 @@ describe('hygiene ratchet census', () => {
     moduleMutableState: { ...readings.moduleMutableState },
     smallHelperCopies: { ...readings.smallHelperCopies },
     smallHelperFiles: Object.fromEntries(
-      Object.entries(readings.smallHelperFiles).map(([name, files]) => [name, [...files]]),
+      Object.entries(readings.smallHelperFiles).map(([name, files]) => [name, [...files]])
     ),
   });
 
@@ -410,13 +467,18 @@ describe('hygiene ratchet census', () => {
     return key;
   };
 
-  const assertRed = (baseline: Baseline, mutated: Readings, dimensionName: string, file: string): void => {
+  const assertRed = (
+    baseline: Baseline,
+    mutated: Readings,
+    dimensionName: string,
+    file: string
+  ): void => {
     const { violations } = compare(mutated, baseline);
     console.log(`(AC3) ${dimensionName} red: ${violations.join(' | ')}`);
     expect(violations.length, `${dimensionName}: the mutated reading must red`).toBeGreaterThan(0);
     expect(
       violations.some((violation) => violation.includes(dimensionName) && violation.includes(file)),
-      `${dimensionName}: the red message must name the dimension and ${file} — got ${violations.join(' | ')}`,
+      `${dimensionName}: the red message must name the dimension and ${file} — got ${violations.join(' | ')}`
     ).toBe(true);
   };
 
@@ -470,9 +532,15 @@ describe('hygiene ratchet census', () => {
     for (const note of notes) console.log(note);
     expect(violations, 'a reading below the baseline must stay green').toEqual([]);
     expect(notes.some((note) => note.includes('可下调基线'))).toBe(true);
-    expect(notes.some((note) => note.includes('oversizeFiles') && note.includes(oversizeFile))).toBe(true);
-    expect(notes.some((note) => note.includes('moduleMutableState') && note.includes(mutableFile))).toBe(true);
-    expect(notes.some((note) => note.includes('smallHelperCopies') && note.includes(helperName))).toBe(true);
+    expect(
+      notes.some((note) => note.includes('oversizeFiles') && note.includes(oversizeFile))
+    ).toBe(true);
+    expect(
+      notes.some((note) => note.includes('moduleMutableState') && note.includes(mutableFile))
+    ).toBe(true);
+    expect(
+      notes.some((note) => note.includes('smallHelperCopies') && note.includes(helperName))
+    ).toBe(true);
   });
 
   // -------------------------------------------------------------------------
@@ -508,15 +576,32 @@ describe('hygiene ratchet census', () => {
 
     const real = collectSources().map((file) => file.path);
     expect(real.length).toBeGreaterThan(0);
-    expect(real.some((file) => file.startsWith('src/')), 'the repo-root src/ tree must be in the scan set').toBe(true);
+    expect(
+      real.some((file) => file.startsWith('src/')),
+      'the repo-root src/ tree must be in the scan set'
+    ).toBe(true);
     for (const file of real) {
       const segments = file.split('/');
-      expect(segments.includes('tests'), `a tests/ directory leaked into the scan set: ${file}`).toBe(false);
-      expect(segments.includes('node_modules'), `node_modules leaked into the scan set: ${file}`).toBe(false);
+      expect(
+        segments.includes('tests'),
+        `a tests/ directory leaked into the scan set: ${file}`
+      ).toBe(false);
+      expect(
+        segments.includes('node_modules'),
+        `node_modules leaked into the scan set: ${file}`
+      ).toBe(false);
       expect(segments.includes('dist'), `dist/ leaked into the scan set: ${file}`).toBe(false);
-      expect(segments.includes('coverage'), `coverage/ leaked into the scan set: ${file}`).toBe(false);
-      expect(file.includes('.test.') || file.includes('.spec.') || file.endsWith('.d.ts'), `a test/declaration file leaked into the scan set: ${file}`).toBe(false);
-      expect(segments[segments.length - 1]!.startsWith('__'), `an __* probe leaked into the scan set: ${file}`).toBe(false);
+      expect(segments.includes('coverage'), `coverage/ leaked into the scan set: ${file}`).toBe(
+        false
+      );
+      expect(
+        file.includes('.test.') || file.includes('.spec.') || file.endsWith('.d.ts'),
+        `a test/declaration file leaked into the scan set: ${file}`
+      ).toBe(false);
+      expect(
+        segments[segments.length - 1].startsWith('__'),
+        `an __* probe leaked into the scan set: ${file}`
+      ).toBe(false);
     }
     console.log(`(AC5) real scan files=${real.length}`);
   });
@@ -536,12 +621,16 @@ describe('hygiene ratchet census', () => {
     try {
       fs.writeFileSync(probeAbs, 'export let hygieneRatchetDriftProbe = 0;\n');
       const drifted = measure(collectSources());
-      console.log(`(DoD) drift reading moduleMutableState[${probeRel}]=${String(drifted.moduleMutableState[probeRel])}`);
+      console.log(
+        `(DoD) drift reading moduleMutableState[${probeRel}]=${String(drifted.moduleMutableState[probeRel])}`
+      );
       expect(drifted.moduleMutableState[probeRel]).toBe(1);
       const { violations } = compare(drifted, baseline);
       console.log(`(DoD) drift red: ${violations.join(' | ')}`);
       expect(
-        violations.some((violation) => violation.includes('moduleMutableState') && violation.includes(probeRel)),
+        violations.some(
+          (violation) => violation.includes('moduleMutableState') && violation.includes(probeRel)
+        )
       ).toBe(true);
     } finally {
       fs.rmSync(probeAbs, { force: true });

@@ -499,10 +499,7 @@ describe('buildArchIndex', () => {
     });
 
     it('omits the field entirely when every relation resolves', () => {
-      const index = buildArchIndex(
-        makeArchJson(entities, [implementsLocal]),
-        'h'
-      );
+      const index = buildArchIndex(makeArchJson(entities, [implementsLocal]), 'h');
 
       expect(index.externalRelationsByType).toBeUndefined();
       expect('externalRelationsByType' in index).toBe(false);

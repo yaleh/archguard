@@ -480,13 +480,7 @@ describe('install-agy-user-scope — install and verify', () => {
     const emptyRoot = path.join(ctx.scratch, 'not-an-install');
     fs.mkdirSync(emptyRoot, { recursive: true });
 
-    const verify = ctx.run([
-      '--verify',
-      '--package-root',
-      ctx.pkg,
-      '--archguard-root',
-      emptyRoot,
-    ]);
+    const verify = ctx.run(['--verify', '--package-root', ctx.pkg, '--archguard-root', emptyRoot]);
     expect(verify.status).toBe(3);
     expect(String(verify.stderr)).toMatch(/core entry/);
   });
@@ -497,7 +491,13 @@ describe('install-agy-user-scope — install and verify', () => {
     expect(ctx.run(['--package-root', ctx.pkg, '--archguard-root', ctx.coreRoot]).status).toBe(0);
     const configPath = path.join(ctx.installedDir, 'mcp_config.json');
     const config = readJson(configPath);
-    config.mcpServers.archguard.args[0] = path.join(ctx.scratch, 'missing', 'dist', 'cli', 'index.js');
+    config.mcpServers.archguard.args[0] = path.join(
+      ctx.scratch,
+      'missing',
+      'dist',
+      'cli',
+      'index.js'
+    );
     fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`);
 
     const verify = ctx.run([
@@ -609,7 +609,9 @@ describe('install-agy-user-scope — staging hygiene', () => {
     expect(first.status, String(first.stderr)).toBe(0);
     expect(fs.existsSync(path.join(withDeps.installedDir, 'node_modules'))).toBe(false);
     const withDepsBytes = dirBytes(withDeps.installedDir);
-    const withDepsDu = execFileSync('du', ['-sh', withDeps.installedDir], { encoding: 'utf8' }).trim();
+    const withDepsDu = execFileSync('du', ['-sh', withDeps.installedDir], {
+      encoding: 'utf8',
+    }).trim();
 
     const control = newContext();
     makePackage(control.pkg, { withNodeModules: false });
@@ -621,7 +623,9 @@ describe('install-agy-user-scope — staging hygiene', () => {
     ]);
     expect(second.status, String(second.stderr)).toBe(0);
     const controlBytes = dirBytes(control.installedDir);
-    const controlDu = execFileSync('du', ['-sh', control.installedDir], { encoding: 'utf8' }).trim();
+    const controlDu = execFileSync('du', ['-sh', control.installedDir], {
+      encoding: 'utf8',
+    }).trim();
 
     console.log(`[du -sh] source with node_modules: ${withDepsDu} · control: ${controlDu}`);
     expect(withDepsBytes).toBe(controlBytes);

@@ -57,9 +57,7 @@ function concretePluginRoots(srcRoot: string): string[] {
 }
 
 function isConcretePluginPath(resolved: string, concreteRoots: string[]): boolean {
-  return concreteRoots.some(
-    (root) => resolved === root || resolved.startsWith(root + path.sep)
-  );
+  return concreteRoots.some((root) => resolved === root || resolved.startsWith(root + path.sep));
 }
 
 /**
@@ -104,7 +102,11 @@ export function findConcretePluginImports(
     const visit = (node: ts.Node): void => {
       if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
         record(file, node.moduleSpecifier, 'static import', sourceFile);
-      } else if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      } else if (
+        ts.isExportDeclaration(node) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteralLike(node.moduleSpecifier)
+      ) {
         record(file, node.moduleSpecifier, 're-export', sourceFile);
       } else if (ts.isImportTypeNode(node)) {
         const argument = node.argument;
@@ -159,7 +161,11 @@ describe('shared plugin infrastructure boundary', () => {
 
     const cases: Array<[string, string, ImportForm]> = [
       ['static.ts', `import { GoPlugin } from '@/plugins/golang/index.js';\n`, 'static import'],
-      ['dynamic.ts', `export const load = () => import('@/plugins/golang/index.js');\n`, 'dynamic import'],
+      [
+        'dynamic.ts',
+        `export const load = () => import('@/plugins/golang/index.js');\n`,
+        'dynamic import',
+      ],
       ['relative.ts', `export * from '../golang/index.js';\n`, 're-export'],
       ['require.ts', `const go = require('@/plugins/golang/index.js');\n`, 'require'],
       ['type.ts', `export type X = import('@/plugins/golang/index.js').GoPlugin;\n`, 'import type'],

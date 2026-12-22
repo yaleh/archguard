@@ -84,7 +84,9 @@ export function buildArchIndex(archJson: ArchJSON, archJsonHash: string): ArchIn
     const tgt = resolveId(r.target);
 
     if (src && tgt) {
-      internalRelations.push(src === r.source && tgt === r.target ? r : { ...r, source: src, target: tgt });
+      internalRelations.push(
+        src === r.source && tgt === r.target ? r : { ...r, source: src, target: tgt }
+      );
       continue;
     }
 
