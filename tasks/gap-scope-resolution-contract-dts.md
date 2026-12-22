@@ -51,14 +51,6 @@ extra:
 
 - 该轴仍暗,理由:本任务只新增包入口的契约类型/函数重导出与一页契约文档，未改变 src/ 的模块分层方向，也未产出 L_D/L_G 计量读数
 
-## Blocker
-
-**2026-12-07T17:13:43.884Z — worker 未落地（exited-not-landed）**
-
-- 未落地原因：step=suite: suite red
-- run_id：wk-prod-anchor
-- session_id：a0ff0618-bf18-4bc8-9cb1-fc3d3173009e
-
 ## Needs-Human
 
 **执行 2026-12-07T17:19:18.104Z — 停派终止（失败无法归因，⛔ 不再重派）**

@@ -80,14 +80,6 @@ extra:
 - DoD 负臂 — 真实 dist 副本删声明 ⇒ exit 1 + `doctor=missing-symbols`（见 AC2）。
 - 上一轮 suite red 判读：`singleFork` 全量套件只完成 392 个测试文件中的 1 个（typescript-parser，105s）后以 `Errors 1 error` 结束，日志无任何 failing line，`rerun`/`baseline-red` 均为 `no-failing-lines-in-suite-log`；同一时刻另一任务的 suite 日志只有 RUN 行，宿主 load average ≈40。本任务 delta 的两个测试文件单跑全绿，判定为宿主负载导致的 fork 死亡（非 delta 回归），按 [[parser-pool-suite-flake-under-load]] 不重实现、不改断言。
 
-## Blocker
-
-**2026-12-07T17:11:54.615Z — worker 未落地（exited-not-landed）**
-
-- 未落地原因：step=suite: suite red
-- run_id：wk-prod-anchor
-- session_id：1ddfa43d-163f-49fd-b76b-7fe564957ecb
-
 ## Needs-Human
 
 **执行 2026-12-07T17:17:33.116Z — 停派终止（失败无法归因，⛔ 不再重派）**
