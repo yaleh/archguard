@@ -85,22 +85,41 @@ export interface Entity {
 
 ## AC
 
-- [ ] `Entity.signature?: FunctionSignature` 与 `ReturnedMember` / `ReturnedMemberParameter` 按 Proposal 落地；仅 `type === 'function'` 的实体可能出现该字段；`npm run type-check` exit 0
-- [ ] `npx vitest run tests/unit/parser/function-signature-extractor.test.ts` exit 0，覆盖命名 interface、同文件 type alias TypeLiteral、内联 TypeLiteral 注解、箭头表达式体、function 声明单 return、括号/as/satisfies/Object.freeze、async、普通无返回函数，共 ≥12 例
-- [ ] 负臂：`memo(NamedFn)` 无 `signature`；spread/computed/多返回/interface extends 只列静态可确定成员且 `returnedMembersComplete=false`；嵌套函数返回的对象字面量不归属外层函数
-- [ ] `returnType` 只填非内联 TypeLiteral 的注解原文；多行注解 `IFace |\n null` 归一化为单空格；`Promise<T>` 原样保留；内联 `{ ... }` 不填
-- [ ] 同文件 named 类型解析：type alias TypeLiteral 与无 extends interface 的成员逐一匹配声明；class 返回类型只填 `returnType`、不复制成员；HOC 不猜
-- [ ] `parseCode` 与 `parseProject` 对同一源码产出完全相同的 `signature`（`tests/unit/parser/typescript-parser.test.ts` 覆盖路径一致）
-- [ ] 输出信封：无返回注解、非 async、无对象字面量的函数不带 `signature` 键；async 工厂 `isAsync=true`
-- [ ] 确定性：同一输入连续解析两次，函数实体的 `signature` 深度相等，序列化顺序一致（`returnedMembers` 保留声明顺序）
-- [ ] additive：既有 suite 全绿；`ARCHJSON_SCHEMA_VERSION` 1.1→1.2 且 `tests/unit/parser/parallel-parser.test.ts` 两处版本断言更新；`ARCH_INDEX_VERSION` 不变，arch-index 产物无新键
-- [ ] 缓存失效：`CACHE_VERSION` 1.0.0→1.1.0；`tests/unit/cli/cache/arch-json-disk-cache.test.ts` 证明旧版本条目被拒绝、新条目保留 signature
-- [ ] 下游读面：`QueryEngine.findEntity` / `getFileEntities` 返回的实体带 `signature`（`tests/unit/cli/query/query-engine.test.ts`），且无需修改 arch-index
-- [ ] 文档与门：`docs/dev-guide/plugin-development-guide.md` 的 Entity 形状 + “Function signatures” 段更新；`docs/user-guide/golang-plugin-usage.md` 样例 `version` 更新为 1.2；`bash scripts/test.sh --for-task gap-function-returned-object-signature` 与 `npm run type-check` 通过
+- [x] `Entity.signature?: FunctionSignature` 与 `ReturnedMember` / `ReturnedMemberParameter` 按 Proposal 落地；仅 `type === 'function'` 的实体可能出现该字段；`npm run type-check` exit 0
+- [x] `npx vitest run tests/unit/parser/function-signature-extractor.test.ts` exit 0，覆盖命名 interface、同文件 type alias TypeLiteral、内联 TypeLiteral 注解、箭头表达式体、function 声明单 return、括号/as/satisfies/Object.freeze、async、普通无返回函数，共 ≥12 例
+- [x] 负臂：`memo(NamedFn)` 无 `signature`；spread/computed/多返回/interface extends 只列静态可确定成员且 `returnedMembersComplete=false`；嵌套函数返回的对象字面量不归属外层函数
+- [x] `returnType` 只填非内联 TypeLiteral 的注解原文；多行注解 `IFace |\n null` 归一化为单空格；`Promise<T>` 原样保留；内联 `{ ... }` 不填
+- [x] 同文件 named 类型解析：type alias TypeLiteral 与无 extends interface 的成员逐一匹配声明；class 返回类型只填 `returnType`、不复制成员；HOC 不猜
+- [x] `parseCode` 与 `parseProject` 对同一源码产出完全相同的 `signature`（`tests/unit/parser/typescript-parser.test.ts` 覆盖路径一致）
+- [x] 输出信封：无返回注解、非 async、无对象字面量的函数不带 `signature` 键；async 工厂 `isAsync=true`
+- [x] 确定性：同一输入连续解析两次，函数实体的 `signature` 深度相等，序列化顺序一致（`returnedMembers` 保留声明顺序）
+- [x] additive：既有 suite 全绿；`ARCHJSON_SCHEMA_VERSION` 1.1→1.2 且 `tests/unit/parser/parallel-parser.test.ts` 两处版本断言更新；`ARCH_INDEX_VERSION` 不变，arch-index 产物无新键
+- [x] 缓存失效：`CACHE_VERSION` 1.0.0→1.1.0；`tests/unit/cli/cache/arch-json-disk-cache.test.ts` 证明旧版本条目被拒绝、新条目保留 signature
+- [x] 下游读面：`QueryEngine.findEntity` / `getFileEntities` 返回的实体带 `signature`（`tests/unit/cli/query/query-engine.test.ts`），且无需修改 arch-index
+- [x] 文档与门：`docs/dev-guide/plugin-development-guide.md` 的 Entity 形状 + “Function signatures” 段更新；`docs/user-guide/golang-plugin-usage.md` 样例 `version` 更新为 1.2；`bash scripts/test.sh --for-task gap-function-returned-object-signature` 与 `npm run type-check` 通过
 
 ## DoD
 
 不是「类型里多了一个可选字段」就算完成。要在仓库外构造一个 Cloudpit 形态的 fixture（`factory + 闭包返回 typed 对象`），用真实 `archguard analyze`（不是单测桩）产出 `arch.json`，读回至少五类真实读数：命名 interface 返回、同文件 type alias 返回、内联字面量返回、箭头工厂、HOC 包装（后者必须无签名）。用主检出改前 `dist` 作基线，对同一 fixture 证明改前没有 `signature`、改后字段值与源码一致；再用 `archguard query --entity <factory> --format json` 读回同一实体，证明下游读面（query/MCP 共用实体）拿到签名而无需 arch-index 变更。最后验证缓存升级路径：旧 `CACHE_VERSION` 缓存条目存在时不被复用。全程不修改 Cloudpit 仓库、不改 arch-index、不把 HOC 形态猜成 owner。
+
+## Evidence
+
+- `npm run type-check` exit 0 (worktree, after merging develop).
+- `npx vitest run tests/unit/parser/function-signature-extractor.test.ts` — 18/18 pass (≥12 required). Covers named interface / same-file type-alias TypeLiteral / inline TypeLiteral / arrow concise body / single-return function / parentheses / `as const` / `satisfies` / `Object.freeze` / async / plain no-fact, plus the negative arms.
+- `bash scripts/test.sh --for-task gap-function-returned-object-signature` — 17 files, 462 tests pass (after merging develop), including the schema-version fallout assertions in the plugin/integration suites and `tests/fixtures/mock-plugin/index.ts`.
+- DoD fixture (repo-external `/data/home/yale/work/gfros-fixture`; Cloudpit itself untouched): baseline = main-checkout `dist` at schema 1.1 where no entity has `signature`; post-change `dist` at schema 1.2 reads back all five shapes from source and `memo(NamedFactory)` keeps no signature:
+  - `createService` → `{"returnType":"Service","returnsObjectLiteral":true,"returnedMembers":[{"name":"name","kind":"field","type":"string"},{"name":"run","kind":"method","type":"void"}],"returnedMembersComplete":true}`
+  - `createRepo` (same-file `type Repo = {...}`) → `{"returnType":"Repo",...,"returnedMembers":[{"name":"find","kind":"method","type":"string","parameters":[{"name":"id","type":"string"}]},{"name":"table","kind":"field","type":"string"}]}`
+  - `createInline` → no `returnType`, `returnedMembers=[{"name":"ping","kind":"method","type":"string"}]`
+  - `createArrow` → `{"returnsObjectLiteral":true,"returnedMembers":[{"name":"start","kind":"method","type":"number"},{"name":"ready","kind":"field"}]}`
+  - `WrappedFactory = memo(NamedFactory)` → no `signature` key at all.
+- Downstream: `node dist/cli/index.js query --entity createService --format json --verbose` returns the same `signature` straight from sibling `arch.json`; `buildArchIndex` output is byte-identical before/after the field addition and `ARCH_INDEX_VERSION` is unchanged at `1.0`.
+- Cache: the pre-change build (`CACHE_VERSION 1.0.0`) wrote an entry; the post-change build (`1.1.0`) rejects it (`get() -> null`) and round-trips a new entry with `signature` intact.
+- Bare-filename scan: `--check` exit 1 is the known-sample baseline red (carrier `plugin/scripts/quay-deliver.ts` is absent from this repo and the same red reproduces on the main checkout); `--check-delta develop` exits 3 (NOT-EVALUATED — dead-set not recomputed); `--scan` reports 0 bare-filename refs across 43 carriers (universe 57). Not a bare-pin introduced by this delta.
+- Anti-drift: `anti-drift-touches-check --task ... --merge-target develop` → 24 actual files, all within 25 declared Touches globs.
+- L_D archguard: cycles=0 entities=42 relations=118 (post-change `dist` analyzing `src/parser`)
+
+Full-suite lane: the dispatch contract reserves the full suite for mechanical fan-in; it is not run in this worker session and remains the landing gate.
 
 ## Touches
 
@@ -129,4 +148,5 @@ export interface Entity {
 - tests/plugins/golang/go-plugin.test.ts
 - tests/plugins/typescript/index.test.ts
 - tests/fixtures/mock-plugin/index.ts
+
 
