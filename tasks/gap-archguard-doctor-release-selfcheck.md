@@ -58,6 +58,18 @@ extra:
 
 ## Evidence
 
+2026-12-22 续做轮（复用 worktree，未重做既有 4 个 commit；merge develop 一次，解决 2 处内容冲突为语义并集）：
+
+- AC1 — merge 后重新 `npm run build`（含 postbuild check:runtime-deps OK），在 worktree 真实 `dist/` 上跑 `node dist/cli/index.js doctor --json`：exit 0，stdout 为可解析 JSON，含 `version`/`build`/`symbols`；`version=0.1.45` 与 `package.json` 一致，`build.commit=null`、`source=not-checked` + reason，4 个符号 present=true 且 `where` 与实际 dist 文件一致。
+- AC2 — `npx vitest run tests/unit/cli/commands/doctor.test.ts tests/unit/scripts/release-workflow.test.ts`：2 files / 21 tests 全绿（5.73s）。负臂在 merge 后真实 dist 副本上复核：删除 `cli/query/engine-loader.d.ts` 的 `export type StalenessStatus` 行后 `doctor --dist <copy> --json` exit 1，`status=doctor=missing-symbols`，该项 `present:false, where:[]`，stderr 输出 `doctor=missing-symbols`（`StalenessInfo` 里的 `status: StalenessStatus` 提及不算存在）。
+- AC3 — `doctor.test.ts` 的清单/声明同步用例通过：4 个名字均在 `src/cli/query/engine-loader.ts` 找到具名导出/声明。
+- AC4 — `release.yml` verify job `Build` 之后含 `- name: Verify built dist (doctor)` / `run: node dist/cli/index.js doctor --json`；`release-workflow.test.ts` 16 tests 绿（含 js-yaml 解析断言 doctor 步骤在 `npm run build` 之后），与 develop 侧新增的 publish.yml / verify-release-install 用例共存。
+- AC5 — `docs/user-guide/cli-usage.md` 记录 doctor 输出字段与退出码（与 develop 新增 host-doctor 节做并集，目录两项都保留）；`npm run type-check` exit 0；`bash scripts/test.sh --for-task gap-archguard-doctor-release-selfcheck` 2 files / 21 tests 通过（2.89s）。
+- DoD — 正向真实 dist + 负向删符号副本均按上文复现（exit 0 / exit 1 + `doctor=missing-symbols`）。
+- 合并与前置检查：`git merge develop` 冲突仅 `docs/user-guide/cli-usage.md`（TOC + doctor/host-doctor 两节）与 `tests/unit/scripts/release-workflow.test.ts`（doctor describe 与 develop 的 publish/verify-install describe），均按语义并集解决，`git commit --no-edit` 完成 merge。anti-drift Touches 检查 OK（6 实际文件全在 7 个 glob 内）。
+- registry-bare-filename-scan `--check` 在本 worktree 与 develop 主检出返回完全相同的 exit 1（`known-sample supervisor-bus-identity.sh not found by scan (carrier plugin/scripts/quay-deliver.ts drifted or scanner broken)`）；`plugin/scripts/quay-deliver.ts` 在 develop/master/HEAD 均不存在，属基线态而非本任务 delta 的 bare-pin，故不在本任务内改。
+- 上一轮 suite red 判读（沿用）：`singleFork` 全量套件只完成 392 个测试文件中的 1 个（typescript-parser，105s）后以 `Errors 1 error` 结束，日志无任何 failing line；宿主 load average ≈20–40。本轮 merge develop 已带入 `scripts/test.sh` 的 TMPDIR 兄弟目录修复，delta 两个测试文件单跑全绿，按 [[parser-pool-suite-flake-under-load]] 不重实现、不改断言、不扩 Touches。
+
 2026-12-08 续做轮（复用 worktree，未重做既有 2 个 commit）：
 
 - AC1 — 在 worktree 的真实 `dist/` 上运行 `node dist/cli/index.js doctor --json`：exit 0，stdout 为可解析 JSON，含 `version` / `build` / `symbols` 三个键；`version=0.1.45` 与 `package.json` 一致。
