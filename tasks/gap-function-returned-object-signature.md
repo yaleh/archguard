@@ -1,7 +1,7 @@
 ---
 id: gap-function-returned-object-signature
 title: 函数实体缺返回值签名：factory/闭包 owner 的返回对象边界无法被下游表达
-status: todo
+status: ready
 labels:
   - gap
   - parser
