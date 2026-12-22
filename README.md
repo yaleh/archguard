@@ -197,6 +197,121 @@ codex mcp add archguard -- archguard mcp
 Then prompt Codex in the same way and verify in the Codex TUI with `/mcp` (or
 `codex mcp list`). The same MCP tools are available.
 
+### Using with agy
+
+agy reads neither Claude plugin manifests nor Codex TOML config. ArchGuard ships an
+independent agy plugin package at `plugin/agy/` (`@yalehwang/archguard-agy-plugin`)
+that carries `plugin.json`, `mcp_config.json`, and real copies of the two portable
+skills. `scripts/install-agy-user-scope.sh` installs it repeatably and verifiably:
+it stages a `cp -RL` copy (symlinks dereferenced, `node_modules/` pruned), writes the
+resolved ArchGuard core entry into the staged `mcp_config.json`, runs
+`agy plugin install`, and registers the MCP server at **user scope**:
+
+```bash
+bash scripts/install-agy-user-scope.sh            # install + register + verify
+bash scripts/install-agy-user-scope.sh --dry-run  # print the commands; write nothing
+bash scripts/install-agy-user-scope.sh --verify   # judge an existing install
+bash scripts/install-agy-user-scope.sh --uninstall               # remove the plugin, keep the MCP registration
+bash scripts/install-agy-user-scope.sh --uninstall --unregister  # also remove the registration
+```
+
+User scope is required: a plugin-level `mcp_config.json` validates, but the server
+spawns with cwd set to the install directory and therefore cannot see the session
+workspace. The installer also re-reads the installed copy with strict `JSON.parse`
+(agy tolerates `//` comments while silently dropping the declaration) and takes the
+skill / MCP counts from `agy plugin list` itself, never from its own summary. Verify
+in an agy session with:
+
+```bash
+agy plugin list   # archguard (enabled, <version>): 2 skills, 1 MCP server
+agy mcp list      # archguard  stdio  enabled  node <archguard>/dist/cli/index.js mcp
+```
+
+Exit codes: `0` all readings pass, `1` a reading is inconsistent, `2` usage error,
+`3` cannot evaluate (agy missing, install directory unreadable, core entry
+unresolvable).
+
+Manual alternative (requires a tarball; a source-directory install copies
+`node_modules/` verbatim):
+
+```bash
+npm pack plugin/agy
+agy plugin install <the resulting .tgz>
+agy plugin list   # verify: archguard (2 skills, 1 MCP server)
+```
+
+#### Releasing the agy package
+
+`plugin/agy` is the npm package `@yalehwang/archguard-agy-plugin`. It is part of the same
+release as the core and the Claude plugin:
+
+- its `package.json` and `plugin.json` versions are two of the eight `.version` carriers,
+  and its exact `@yalehwang/archguard` dependency is the second exact-core pin — both are
+  derived from the root `VERSION` by `scripts/sync-version-carriers.mjs` /
+  `scripts/sync-plugin-core-pin.mjs` and checked by `scripts/check-version-carriers.sh`;
+- `.github/workflows/publish.yml` publishes it **after** the core and the Claude plugin
+  (`npm publish --provenance --access public`);
+- `scripts/verify-release-install.sh <version>` installs all three published packages.
+  For agy it runs `npm pack`, unpacks the tarball, installs it into a throwaway `HOME`,
+  and reads the skill / MCP-server counts from `agy plugin list` itself. The tarball —
+  never the checkout — is the install input, because `agy plugin install <dir>` copies the
+  directory verbatim (including a `node_modules/` tree if one exists). Use
+  `--dry-run` to print the three-package plan and the tarball payload self-check without
+  touching the registry.
+
+agy caps a loaded skill body at 24000 bytes (above that it truncates and warns), so
+the package pins the limit. Its MCP registration must be **user-level**: a
+plugin-level `mcp_config.json` validates, but the server spawns with cwd set to the
+install directory and therefore cannot see the session workspace.
+
+#### One delivery contract for all three hosts
+
+`plugin/hosts.json` is the single declarative source for what each host receives: the
+three hosts (`claude`, `codex`, `agy`), the two portable skills, the four host-only
+`.claude/skills/` skills (with the reason each is not ported), and per-host
+`skills.delivery`, `mcp.kind`, `mcp.declaration`, `userInstall`, and `verify`.
+`scripts/check-host-parity.ts` is read-only and three-valued (exit `0` / `1` / `3`); it
+checks every host package against that contract — skill presence, directory name vs
+frontmatter `name:`, body bytes, `## Host mapping` coverage of all three hosts, and MCP
+declaration presence — and pins `.agents/skills/<name>/SKILL.md` byte-for-byte to
+`plugin/skills/<name>/SKILL.md` (agy copies equal by SHA, or a symlink resolving to the
+canonical directory). `scripts/test.sh` runs the checker before vitest, so drift reds
+the full suite and every scoped gate.
+
+#### Checking what this machine actually installed
+
+Parity judges the repository delivery surface. What a session can actually use depends
+on the machine's user-scope install state, so `scripts/host-doctor.ts` reports that
+state read-only:
+
+```bash
+node --experimental-strip-types scripts/host-doctor.ts          # human output
+node --experimental-strip-types scripts/host-doctor.ts --json   # consumable report
+```
+
+Every host in the report (`claude`, `codex`, `agy`) carries a `verdict`
+(`compatible` / `incompatible` / `not-evaluated`), a `reason`, the absolute `evidence`
+paths it read or attempted, and the `cli` executable resolved from `PATH`
+(`null` when absent):
+
+- **claude** — `$CLAUDE_CONFIG_DIR/plugins/installed_plugins.json` (default
+  `~/.claude`) has a user-scope `archguard@archguard` entry, and the MCP launcher its
+  install names (`mcp-launcher.mjs`, with `${CLAUDE_PLUGIN_ROOT}` expanded) exists.
+- **codex** — `$CODEX_HOME/config.toml` (default `~/.codex`) has a
+  `[mcp_servers.archguard]` table whose `command` resolves and whose `args` name an
+  existing `dist/cli/index.js`. Other keys (`default_tools_approval_mode`, timeouts) are
+  never a pass signal.
+- **agy** — `~/.gemini/config/plugins/archguard` carries both canonical portable skills,
+  and `~/.gemini/config/mcp_config.json` has a **user-level** `archguard` registration
+  pointing at an existing core entry. A plugin-level registration is bootstrap only and
+  never counts, because it spawns with cwd set to the plugin directory.
+
+Exit codes mirror the three values: `0` every host compatible, `1` at least one
+`incompatible` (and none `not-evaluated`), `3` at least one `not-evaluated` — a
+`not-evaluated` reading is never reported as `compatible`, and 3 wins over 1 because
+"cannot judge" is the least confident reading. The command installs nothing and writes
+no host configuration.
+
 ### Analyzing an External Project
 
 Point archguard at any project path — no configuration file needed:

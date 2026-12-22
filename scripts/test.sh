@@ -33,6 +33,24 @@ set -euo pipefail
 # Self-locating: run against the tree this script lives in, whatever cwd the caller had.
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# Fixture temp root — keep test fixtures OFF the host's shared /tmp.
+#
+# Most fixtures are created with `mkdtemp(path.join(os.tmpdir(), ...))`. ts-morph's
+# addSourceFilesAtPaths() then recursively reads EVERY ANCESTOR directory of the
+# fixture root, not just the fixture. On a shared host whose /tmp has accumulated
+# millions of leaked entries (Playwright artifacts/profiles), the readdir of /tmp
+# costs seconds per parseProject(), so a test file's synchronous tests block the
+# vitest worker event loop past its 60s onTaskUpdate RPC timeout — vitest aborts
+# the whole run with "Errors 1 error" although every assertion passed.
+#
+# The fixture root therefore must be (a) outside /tmp, and (b) outside the git
+# repository: file discovery unions .gitignore/.archguardignore from the fixture
+# root upward, so a gitignored in-repo root (e.g. `tmp/`) silently drops every
+# fixture file. A sibling of the repo root satisfies both. ARCHGUARD_TEST_TMPDIR
+# lets callers relocate it without editing this script.
+export TMPDIR="${ARCHGUARD_TEST_TMPDIR:-$(dirname "$PWD")/.archguard-test-tmp}"
+mkdir -p "$TMPDIR"
+
 FILES=()
 SCOPED_TASK=""
 PERF=0
@@ -95,6 +113,14 @@ if [ -n "$SCOPED_TASK" ]; then
     )
   fi
 fi
+
+# Host delivery parity — `plugin/hosts.json` is the single source of truth for the three
+# hosts (claude / codex / agy). A drift between the declared hosts, the packaged skills
+# (presence, directory name vs frontmatter `name:`, body byte cap, `## Host mapping` host
+# coverage, MCP declaration file), or the canonical `.agents/skills` ↔ `plugin/skills`
+# copies fails the suite — and every scoped gate — before vitest starts.
+# Exit 1 = parity violation, exit 3 = hosts.json unreadable; `set -e` propagates either.
+node --experimental-strip-types scripts/check-host-parity.ts
 
 if [ "$PERF" = 1 ]; then
   if [ ${#FILES[@]} -gt 0 ]; then

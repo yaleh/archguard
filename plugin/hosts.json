@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "description": "Single source of truth for what ArchGuard ships to each supported host. Read by scripts/check-host-parity.ts (read-only, exit 0 / 1 / 3); wired into scripts/test.sh before vitest.",
+  "hosts": {
+    "claude": {
+      "packageRoot": "plugin",
+      "skills": {
+        "delivery": "plugin/skills",
+        "canonicalSource": ".agents/skills"
+      },
+      "mcp": {
+        "kind": "plugin",
+        "declaration": "plugin/.mcp.json",
+        "launcher": "plugin/mcp-launcher.mjs"
+      },
+      "userInstall": "bash scripts/install-claude-user-scope.sh",
+      "verify": "claude plugin list"
+    },
+    "codex": {
+      "packageRoot": ".",
+      "skills": {
+        "delivery": ".agents/skills",
+        "canonicalSource": ".agents/skills"
+      },
+      "mcp": {
+        "kind": "user-level",
+        "declaration": "scripts/install-codex-user-scope.mjs",
+        "configPath": "~/.codex/config.toml"
+      },
+      "userInstall": "bash scripts/install-codex-user-scope.sh",
+      "verify": "codex mcp list"
+    },
+    "agy": {
+      "packageRoot": "plugin/agy",
+      "skills": {
+        "delivery": "plugin/agy/skills",
+        "canonicalSource": ".agents/skills"
+      },
+      "skillBodyLimitBytes": 24000,
+      "mcp": {
+        "kind": "user-level",
+        "declaration": "plugin/agy/mcp_config.json",
+        "configPath": "~/.gemini/config/mcp_config.json",
+        "note": "user-level only: a plugin-level mcp_config.json is validated but spawns with cwd = the install directory, so it cannot see the session workspace"
+      },
+      "userInstall": "npm pack plugin/agy && agy plugin install <tarball>",
+      "verify": "agy plugin list"
+    }
+  },
+  "portableSkills": [
+    "arch-layer-review",
+    "project-semantics-discovery"
+  ],
+  "hostOnlySkills": [
+    {
+      "name": "cognitive-analysis",
+      "path": ".claude/skills/cognitive-analysis",
+      "reason": "Claude Code maintainer workflow over local session/cognitive tooling; it is not part of the shipped MCP product and other hosts have no equivalent command surface."
+    },
+    {
+      "name": "cognitive-prep",
+      "path": ".claude/skills/cognitive-prep",
+      "reason": "Claude Code maintainer workflow that assembles cognitive context bundles from local tooling; not portable to the shipped host packages."
+    },
+    {
+      "name": "feature-to-issues",
+      "path": ".claude/skills/feature-to-issues",
+      "reason": "Depends on the Claude Code agent/tool surface and the GitHub issue workflow; Codex and agy skill loaders have no equivalent."
+    },
+    {
+      "name": "refactoring-lifecycle-management",
+      "path": ".claude/skills/refactoring-lifecycle-management",
+      "reason": "Repository-maintainer refactoring process built on Claude Code tooling; it stays workspace-local instead of being shipped to other hosts."
+    }
+  ]
+}
