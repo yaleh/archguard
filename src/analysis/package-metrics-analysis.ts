@@ -35,16 +35,47 @@ export function extractPackageName(entityId: string): string {
 }
 
 /**
+ * Bucket label used by the TypeScript module graph for the project root.
+ * A root-level file's module id is `''`, which package stats render as
+ * `(root)`; relation-derived metrics must use the same label to be readable.
+ */
+export const ROOT_PACKAGE_NAME = '(root)';
+
+/**
+ * Directory-level package key for an entity ID, matching the TypeScript module
+ * graph / `getPackageStats()` namespace.
+ *
+ * TypeScript entity IDs are `<dir>/<file>.<Entity>`, so everything before the
+ * last `/` is the directory. A root-level file's ID has no `/` (e.g.
+ * `a.ts.Alpha`) and is bucketed as `(root)` — the same bucket the module graph
+ * uses for module id `''`. Using `extractPackageName` here would yield `a.ts`,
+ * a name that does not exist in the stats namespace, so every root-level fan
+ * reading silently fell back to 0.
+ *
+ * TypeScript-only: Go/Java/Python IDs keep using `extractPackageName`.
+ */
+export function extractDirectoryPackageName(entityId: string): string {
+  const slashIdx = entityId.lastIndexOf('/');
+  return slashIdx > 0 ? entityId.slice(0, slashIdx) : ROOT_PACKAGE_NAME;
+}
+
+/**
  * Compute package-level fan-in and fan-out from ArchJSON relations.
  *
  * fanIn[pkg]  = number of cross-package relations whose target entity is in pkg
  * fanOut[pkg] = number of cross-package relations whose source entity is in pkg
  *
  * Only cross-package relations are counted (self-relations ignored).
+ *
+ * `resolvePackage` maps an entity ID to its package key. It defaults to
+ * `extractPackageName` (Go/Java/Python); TypeScript callers pass
+ * `extractDirectoryPackageName` so root-level files land in the same `(root)`
+ * bucket the package-stats path reports.
  */
 export function computePackageFanMetricsFromRelations(
   relations: readonly Relation[],
-  packageNames: Set<string>
+  packageNames: Set<string>,
+  resolvePackage: (entityId: string) => string = extractPackageName
 ): { fanIn: Map<string, number>; fanOut: Map<string, number> } {
   const fanIn = new Map<string, number>();
   const fanOut = new Map<string, number>();
@@ -56,8 +87,8 @@ export function computePackageFanMetricsFromRelations(
   }
 
   for (const relation of relations) {
-    const srcPkg = extractPackageName(relation.source);
-    const tgtPkg = extractPackageName(relation.target);
+    const srcPkg = resolvePackage(relation.source);
+    const tgtPkg = resolvePackage(relation.target);
 
     // Only count cross-package relations
     if (srcPkg === tgtPkg) continue;

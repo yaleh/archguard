@@ -47,6 +47,21 @@ export interface GitHeadInfo {
 export type StalenessStatus = 'fresh' | 'stale' | 'not-checked';
 
 /**
+ * How the answered scope was chosen.
+ *
+ * - `explicit` — the caller passed a real scope key or label.
+ * - `implicit` — no scope was requested; the loader auto-selected one (the
+ *   single scope, or the manifest's `globalScopeKey`).
+ * - `global` — the caller passed the synthetic `global` alias.
+ * - `merged` — the caller passed the synthetic `merged` alias.
+ *
+ * An implicit selection is *reported*, never refused: a stale snapshot reached
+ * through an implicit default is still returned, with `staleness.status`
+ * carrying the freshness verdict.
+ */
+export type ScopeResolution = 'explicit' | 'implicit' | 'global' | 'merged';
+
+/**
  * Whether a query snapshot still describes the current checkout.
  *
  * `stale` means the manifest was generated before the current git HEAD commit,
@@ -80,6 +95,13 @@ export interface ResolvedScopeInfo {
    * check; `loadEngine` always populates it.
    */
   staleness?: StalenessInfo;
+  /**
+   * How the scope was chosen. Absent on older loaders/mocks that predate the
+   * marker; `loadEngine` always populates it. An `implicit` value means the
+   * caller passed no scope and one was auto-selected — it is reported, not
+   * refused, and `staleness.status` still says whether the snapshot is current.
+   */
+  scopeResolution?: ScopeResolution;
 }
 
 /**
@@ -98,6 +120,12 @@ export interface ScopeResolutionContract {
   generatedAt: string;
   /** Snapshot-vs-HEAD verdict; `loadEngine` always populates it. */
   staleness: StalenessInfo;
+  /**
+   * How the scope was selected (`explicit`, `implicit`, `global`, `merged`).
+   * `implicit` records an auto-selection and never refuses a stale snapshot —
+   * freshness is judged separately from `staleness.status`.
+   */
+  scopeResolution: ScopeResolution;
 }
 
 /**
@@ -250,7 +278,12 @@ export async function resolveScope(queryRoot: string, scopeKey?: string): Promis
 async function resolveScopeWithManifest(
   queryRoot: string,
   scopeKey?: string
-): Promise<{ scopeEntry: QueryScopeEntry; manifest: QueryManifest; merged: boolean }> {
+): Promise<{
+  scopeEntry: QueryScopeEntry;
+  manifest: QueryManifest;
+  merged: boolean;
+  resolution: ScopeResolution;
+}> {
   const manifestPath = path.join(queryRoot, 'query', 'manifest.json');
   if (!(await fs.pathExists(manifestPath))) {
     throw new Error('No query data found. Run `archguard analyze` first.');
@@ -274,13 +307,13 @@ async function resolveScopeWithManifest(
         `Global query scope "${manifest.globalScopeKey}" is missing from manifest. Run \`archguard analyze\` to regenerate.`
       );
     }
-    return { scopeEntry: globalScope, manifest, merged: false };
+    return { scopeEntry: globalScope, manifest, merged: false, resolution: 'global' };
   }
 
   // A real scope key always wins over the synthetic alias below.
   if (scopeKey) {
     const exact = manifest.scopes.find((s) => s.key === scopeKey);
-    if (exact) return { scopeEntry: exact, manifest, merged: false };
+    if (exact) return { scopeEntry: exact, manifest, merged: false, resolution: 'explicit' };
   }
 
   // Explicit scope: synthetic "merged" alias — one view over every scope.
@@ -294,6 +327,7 @@ async function resolveScopeWithManifest(
       scopeEntry: buildMergedScopeEntry(manifest),
       manifest,
       merged: true,
+      resolution: 'merged',
     };
   }
 
@@ -305,11 +339,11 @@ async function resolveScopeWithManifest(
       const scopeList = manifest.scopes.map((s) => `  ${s.key}  ${s.label}`).join('\n');
       throw new Error(`Scope "${scopeKey}" not found. Available scopes:\n${scopeList}`);
     }
-    return { scopeEntry: found, manifest, merged: false };
+    return { scopeEntry: found, manifest, merged: false, resolution: 'explicit' };
   }
 
   if (manifest.scopes.length === 1) {
-    return { scopeEntry: manifest.scopes[0], manifest, merged: false };
+    return { scopeEntry: manifest.scopes[0], manifest, merged: false, resolution: 'implicit' };
   }
 
   if (!manifest.globalScopeKey) {
@@ -325,7 +359,7 @@ async function resolveScopeWithManifest(
     );
   }
 
-  return { scopeEntry: globalScope, manifest, merged: false };
+  return { scopeEntry: globalScope, manifest, merged: false, resolution: 'implicit' };
 }
 
 /** Build the synthetic manifest entry used for `scope=merged`. */
@@ -354,9 +388,12 @@ function buildMergedScopeEntry(manifest: QueryManifest): QueryScopeEntry {
  */
 export async function loadEngine(archDir: string, scopeKey?: string): Promise<QueryContext> {
   const queryRoot = archDir;
-  const { scopeEntry, manifest, merged } = await resolveScopeWithManifest(queryRoot, scopeKey);
+  const { scopeEntry, manifest, merged, resolution } = await resolveScopeWithManifest(
+    queryRoot,
+    scopeKey
+  );
 
-  if (merged) return loadMergedEngine(queryRoot, manifest, scopeEntry);
+  if (merged) return loadMergedEngine(queryRoot, manifest, scopeEntry, resolution);
 
   const archJsonPath = path.join(queryRoot, 'query', scopeEntry.key, 'arch.json');
   if (!(await fs.pathExists(archJsonPath))) {
@@ -411,6 +448,7 @@ export async function loadEngine(archDir: string, scopeKey?: string): Promise<Qu
     sources: scopeEntry.sources,
     generatedAt: manifest.generatedAt,
     staleness: computeStaleness(manifest.generatedAt, readGitHead(projectRoot)),
+    scopeResolution: resolution,
   };
   const availableScopes: AvailableScope[] = manifest.scopes.map(toAvailableScope);
   return {
@@ -432,7 +470,8 @@ export async function loadEngine(archDir: string, scopeKey?: string): Promise<Qu
 async function loadMergedEngine(
   queryRoot: string,
   manifest: QueryManifest,
-  syntheticEntry: QueryScopeEntry
+  syntheticEntry: QueryScopeEntry,
+  resolution: ScopeResolution
 ): Promise<QueryContext> {
   const groups: QuerySourceGroup[] = [];
   for (const entry of manifest.scopes) {
@@ -488,6 +527,7 @@ async function loadMergedEngine(
     sources: scopeEntry.sources,
     generatedAt: manifest.generatedAt,
     staleness: computeStaleness(manifest.generatedAt, readGitHead(projectRoot)),
+    scopeResolution: resolution,
   };
   const availableScopes: AvailableScope[] = [
     ...manifest.scopes.map(toAvailableScope),

@@ -13,7 +13,7 @@ architecture probes) read it to know *which* scope a reading came from and
 package entry point, so they are present in `dist/index.d.ts`:
 
 - `resolveScope`, `computeStaleness`
-- `ResolvedScopeInfo`, `ScopeResolutionContract`
+- `ResolvedScopeInfo`, `ScopeResolution`, `ScopeResolutionContract`
 - `StalenessInfo`, `StalenessStatus`
 - `QUERY_SCOPE_RESOLUTION_CONTRACT_FIELDS`
 
@@ -31,6 +31,7 @@ generatedAt: string
 staleness: object
   status: fresh | stale | not-checked
   hint?: string
+scopeResolution: explicit | implicit | global | merged
 <!-- scope-resolution-contract:end -->
 
 ## Field semantics
@@ -63,6 +64,25 @@ Compute the value from the commit times: `computeStaleness(generatedAt, head)`.
 
 An actionable explanation. Present for `stale` (naming the snapshot time and the
 HEAD commit to re-run against) and for `not-checked` diagnostics.
+
+### `scopeResolution`
+
+How the answered scope was selected:
+
+| value      | meaning |
+|------------|---------|
+| `explicit` | The caller passed a real scope key or label. |
+| `implicit` | The caller passed no scope, so one was auto-selected (the only scope, or the manifest's `globalScopeKey`). |
+| `global`   | The caller passed the synthetic `global` alias. |
+| `merged`   | The caller passed the synthetic `merged` alias. |
+
+`implicit` is a **report, not a refusal**. An implicitly selected scope is still
+answered when its snapshot is stale: the result carries
+`scopeResolution: "implicit"` together with `staleness.status: "stale"`, and it
+is the caller's job to decide whether to re-run the analysis. This loader never
+refuses a stale snapshot merely because the scope was chosen implicitly.
+Check `staleness.status` for freshness; `scopeResolution` only tells you *how*
+the scope was chosen.
 
 ## There is no `staleScope` field
 

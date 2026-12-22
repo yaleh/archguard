@@ -24,6 +24,7 @@ export { computeStaleness, resolveScope } from './cli/query/engine-loader.js';
 export type {
   GitHeadInfo,
   ResolvedScopeInfo,
+  ScopeResolution,
   ScopeResolutionContract,
   StalenessInfo,
   StalenessStatus,
@@ -44,4 +45,5 @@ export const QUERY_SCOPE_RESOLUTION_CONTRACT_FIELDS = {
   scopeKey: 'scopeKey',
   generatedAt: 'generatedAt',
   staleness: 'staleness',
+  scopeResolution: 'scopeResolution',
 } as const satisfies Record<keyof ScopeResolutionContract, keyof ScopeResolutionContract>;

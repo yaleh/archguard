@@ -17,6 +17,7 @@ import type { ArchJSONExtensions } from '@/types/extensions/index.js';
 import type { PackageGraph, PackageNode } from '@/types/extensions/go-atlas.js';
 import { buildArchIndex } from '@/cli/query/arch-index-builder.js';
 import {
+  buildTypeScriptGodPackageMetrics,
   computePackageFanMetrics,
   enrichPackageNodes,
   registerAtlasAnalyticsTools,
@@ -249,6 +250,91 @@ function makeTsGodEngine(gatewayFanOutRelations = 25): {
   const archJson = makeTsGodArchJson(gatewayFanOutRelations);
   const archIndex = buildArchIndex(archJson, 'ts-god-hash');
   const engine = new QueryEngine({ archJson, archIndex, scopeEntry: tsGodScopeEntry });
+  return { engine, archJson };
+}
+
+// ── TypeScript root-level fixture ───────────────────────────────────────────
+//
+// a.ts (project root) and sub/b.ts import each other, plus one relation that
+// stays inside sub. The module graph renders module id '' as the `(root)`
+// package; before the directory-normalisation fix the relation side keyed the
+// root file as `a.ts`, so `(root)` always read 0/0.
+const tsRootScopeEntry: QueryScopeEntry = {
+  key: 'ts-root',
+  label: 'src (typescript)',
+  language: 'typescript',
+  kind: 'parsed',
+  sources: ['/project/src'],
+  entityCount: 0,
+  relationCount: 0,
+  hasAtlasExtension: false,
+};
+
+function makeTsRootArchJson(): ArchJSON {
+  const entity = (id: string, name: string, file: string): Entity => ({
+    id,
+    name,
+    type: 'class',
+    visibility: 'public',
+    members: [],
+    sourceLocation: { file, startLine: 1, endLine: 5 },
+  });
+
+  return {
+    version: '1.1',
+    language: 'typescript',
+    timestamp: '2026-01-01T00:00:00Z',
+    sourceFiles: ['a.ts', 'sub/b.ts'],
+    entities: [
+      entity('a.ts.Alpha', 'Alpha', 'a.ts'),
+      entity('sub/b.ts.Beta', 'Beta', 'sub/b.ts'),
+      entity('sub/b.ts.Gamma', 'Gamma', 'sub/b.ts'),
+    ],
+    relations: [
+      // root → sub
+      { id: 'rel-root-to-sub', type: 'dependency', source: 'a.ts.Alpha', target: 'sub/b.ts.Beta' },
+      // sub → root
+      { id: 'rel-sub-to-root', type: 'dependency', source: 'sub/b.ts.Beta', target: 'a.ts.Alpha' },
+      // same-package relation: must not add to sub's fan-in/fan-out
+      {
+        id: 'rel-sub-internal',
+        type: 'dependency',
+        source: 'sub/b.ts.Beta',
+        target: 'sub/b.ts.Gamma',
+      },
+    ],
+    extensions: {
+      tsAnalysis: {
+        version: '1.0',
+        moduleGraph: {
+          nodes: [
+            {
+              id: '',
+              name: '(root)',
+              type: 'internal',
+              fileCount: 1,
+              stats: { classes: 1, interfaces: 0, functions: 0, enums: 0 },
+            },
+            {
+              id: 'sub',
+              name: 'sub',
+              type: 'internal',
+              fileCount: 1,
+              stats: { classes: 2, interfaces: 0, functions: 0, enums: 0 },
+            },
+          ],
+          edges: [],
+          cycles: [],
+        },
+      },
+    },
+  };
+}
+
+function makeTsRootEngine(): { engine: QueryEngine; archJson: ArchJSON } {
+  const archJson = makeTsRootArchJson();
+  const archIndex = buildArchIndex(archJson, 'ts-root-hash');
+  const engine = new QueryEngine({ archJson, archIndex, scopeEntry: tsRootScopeEntry });
   return { engine, archJson };
 }
 
@@ -744,6 +830,25 @@ describe('archguard_detect_god_packages — TypeScript scope', () => {
     const godPackages = parsed.godPackages as Array<{ reasons: string[] }>;
     expect(godPackages.length).toBeGreaterThan(0);
     expect(godPackages[0].reasons).toContain('tooManyEntities');
+  });
+});
+
+// ── TypeScript root package fan readings ────────────────────────────────────
+
+describe('buildTypeScriptGodPackageMetrics — (root) bucket', () => {
+  it('reports cross-package fan for (root) and sub instead of structural 0/0', () => {
+    const { engine, archJson } = makeTsRootEngine();
+    const metrics = buildTypeScriptGodPackageMetrics(engine, new ExtensionAccessor(archJson));
+    const byPackage = new Map(metrics.map((m) => [m.packageName, m]));
+
+    // One edge each way between the root package and sub.
+    expect(byPackage.get('(root)')).toMatchObject({ fanOut: 1, fanIn: 1 });
+    expect(byPackage.get('sub')).toMatchObject({ fanOut: 1, fanIn: 1 });
+
+    // The same-package relation inside sub is not a cross-package edge.
+    expect(byPackage.get('sub')?.fanIn).toBe(1);
+    expect(byPackage.get('sub')?.fanOut).toBe(1);
+    expect(metrics.some((m) => m.fanIn > 0 || m.fanOut > 0)).toBe(true);
   });
 });
 

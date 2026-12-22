@@ -365,6 +365,49 @@ describe('loadEngine scope metadata', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Scope-resolution marker
+//
+// `scopeResolution` records HOW the answered scope was chosen. An implicit
+// auto-selection is reported (`implicit`) rather than refused, so callers can
+// tell "I asked for this scope" from "the loader picked one for me".
+// ---------------------------------------------------------------------------
+
+describe('loadEngine scopeResolution', () => {
+  it('marks an auto-selected scope as implicit and still reports staleness', async () => {
+    await writeManifest([scope1]);
+    await writeScopeArchJson(scope1.key, makeArchJson());
+
+    const ctx = await loadEngine(tmpDir);
+
+    expect(ctx.scopeInfo.scopeResolution).toBe('implicit');
+    expect(ctx.scopeInfo.scopeKey).toBe(ctx.scopeInfo.key);
+    expect(ctx.scopeInfo.staleness?.status).toBeDefined();
+  });
+
+  it('marks an explicitly requested scope as explicit', async () => {
+    await writeManifest([scope1, scope2]);
+    await writeScopeArchJson(scope2.key, makeArchJson());
+
+    const ctx = await loadEngine(tmpDir, 'scope-2');
+
+    expect(ctx.scopeInfo.scopeResolution).toBe('explicit');
+    expect(ctx.scopeInfo.scopeKey).toBe(ctx.scopeInfo.key);
+    expect(ctx.scopeInfo.staleness?.status).toBeDefined();
+  });
+
+  it('marks the synthetic global alias as global', async () => {
+    await writeManifest([scope1, scope2]);
+    await writeScopeArchJson(scope1.key, makeArchJson());
+
+    const ctx = await loadEngine(tmpDir, 'global');
+
+    expect(ctx.scopeInfo.scopeResolution).toBe('global');
+    expect(ctx.scopeInfo.scopeKey).toBe(ctx.scopeInfo.key);
+    expect(ctx.scopeInfo.staleness?.status).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Published query scope resolution contract
 //
 // The contract page documents the fields downstream consumers may read. These
@@ -453,11 +496,12 @@ function compareContractFields(
 
 /** Project the runtime scope metadata onto the published contract. */
 function toContract(info: ResolvedScopeInfo): ScopeResolutionContract | undefined {
-  if (!info.staleness) return undefined;
+  if (!info.staleness || !info.scopeResolution) return undefined;
   return {
     scopeKey: info.scopeKey,
     generatedAt: info.generatedAt,
     staleness: info.staleness,
+    scopeResolution: info.scopeResolution,
   };
 }
 
@@ -480,13 +524,19 @@ describe('query scope resolution contract', () => {
     expect(contract?.scopeKey).toBe(ctx.scopeInfo.key);
     expect(contract?.generatedAt).toBe(ctx.scopeInfo.generatedAt);
     expect(contract?.staleness.status).toBe(status);
+    expect(contract?.scopeResolution).toBe('explicit');
   });
 
   it('re-exports the resolution surface from the package entry point', () => {
     expect(resolveScopeFromEntry).toBe(resolveScope);
     const info: StalenessInfo = computeStaleness('2026-01-01T00:00:00.000Z', undefined);
     expect(info.status).toBe('not-checked');
-    expect(CONTRACT_FIELD_NAMES).toEqual(['scopeKey', 'generatedAt', 'staleness']);
+    expect(CONTRACT_FIELD_NAMES).toEqual([
+      'scopeKey',
+      'generatedAt',
+      'staleness',
+      'scopeResolution',
+    ]);
     // Each entry maps the field to its own name, so a typo cannot hide here.
     for (const [field, spelling] of Object.entries(QUERY_SCOPE_RESOLUTION_CONTRACT_FIELDS)) {
       expect(spelling).toBe(field);
@@ -513,6 +563,13 @@ describe('query scope resolution contract', () => {
     // The page must state outright that the boolean field does not exist.
     expect(markdown).toContain('不存在');
     expect(markdown).toContain('staleScope');
+
+    // An implicit selection is reported by scopeResolution and is never refused:
+    // the page documents both the marker and the report-not-refuse semantics.
+    expect(block.topLevel).toContain('scopeResolution');
+    expect(markdown).toContain('scopeResolution');
+    expect(markdown).toContain('implicit');
+    expect(markdown).not.toContain('refuses a stale implicit default');
   });
 
   it('negative control: a documented staleScope field turns the comparison red', () => {
@@ -523,6 +580,6 @@ describe('query scope resolution contract', () => {
 
     expect(comparison.ok).toBe(false);
     expect(comparison.undocumented).toEqual(['staleScope']);
-    expect(comparison.missingFromDoc).toEqual(['staleness']);
+    expect(comparison.missingFromDoc).toEqual(['staleness', 'scopeResolution']);
   });
 });

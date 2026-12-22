@@ -24,7 +24,7 @@ import type {
 } from '@/analysis/atlas-metrics-analysis.js';
 import {
   computePackageFanMetricsFromRelations,
-  extractPackageName,
+  extractDirectoryPackageName,
 } from '@/analysis/package-metrics-analysis.js';
 import type { ExtensionAccessor } from '@/core/query/extension-accessor.js';
 import type { QueryEngine } from '@/cli/query/query-engine.js';
@@ -80,27 +80,33 @@ function notApplicableResponse(
  *   - archguard_get_package_metrics → fanIn/fanOut from cross-package relations
  *   - archguard_get_package_stats   → fileCount/entityCount (loc unavailable for TS)
  *
- * Package names are directory-level on both sides: entity IDs are
- * `<dir>/<file>.ts.<Entity>`, so `extractPackageName` yields the directory,
- * matching the module graph node id used by the package-stats path.
+ * Both sides are keyed by directory. Entity IDs are
+ * `<dir>/<file>.ts.<Entity>`, and a root-level file's ID has no `/`; fan
+ * counting therefore uses `extractDirectoryPackageName` (root file → `(root)`),
+ * the same bucket `getPackageStats()` renders for module id `''`. Using
+ * `extractPackageName` here produced `a.ts`, a key the stats side never has, so
+ * every `(root)` fan reading was structurally 0.
  */
-function buildTypeScriptGodPackageMetrics(
+export function buildTypeScriptGodPackageMetrics(
   engine: QueryEngine,
   extensionAccessor: ExtensionAccessor
 ): GodPackageMetrics[] {
-  const packageNames = new Set(extensionAccessor.getEntityIds().map(extractPackageName));
+  const directoryPackageNames = new Set(
+    extensionAccessor.getEntityIds().map(extractDirectoryPackageName)
+  );
   const { fanIn, fanOut } = computePackageFanMetricsFromRelations(
     extensionAccessor.getRelations(),
-    packageNames
+    directoryPackageNames,
+    extractDirectoryPackageName
   );
 
   const stats = engine.getPackageStats();
   const statsByName = new Map(stats.packages.map((entry) => [entry.package, entry]));
 
   // Prefer the stats package list when available: it is directory-keyed exactly
-  // like the module graph, whereas relation-derived names can include a bare
-  // root file (`foo.ts`) that the stats path buckets as `(root)`.
-  const names = statsByName.size > 0 ? Array.from(statsByName.keys()) : Array.from(packageNames);
+  // like the module graph. Both sides now share the `(root)` bucket.
+  const names =
+    statsByName.size > 0 ? Array.from(statsByName.keys()) : Array.from(directoryPackageNames);
 
   return names.map((packageName) => {
     const stat = statsByName.get(packageName);
